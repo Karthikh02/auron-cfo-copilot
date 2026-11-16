@@ -1,0 +1,6 @@
+transaction_date,description,amount,transaction_type,currency,financial_account_id,branch_id,category_id,reference_number
+2026-11-01,Customer payment,25000,revenue,INR,1,,,INV-1001
+2026-11-03,Office rent,12000,expense,INR,1,,,RENT-NOV
+2026-11-05,Customer payment,18000,revenue,INR,1,,,INV-1002
+2026-11-08,Internet bill,1500,expense,INR,1,,,NET-NOV
+2026-11-10,Software subscription,2500,expense,INR,1,,,SUB-NOV
