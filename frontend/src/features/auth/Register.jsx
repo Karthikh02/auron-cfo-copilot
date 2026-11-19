@@ -4,10 +4,9 @@ import { useNavigate } from "react-router-dom";
 import { registerUser } from "./AuthService";
 
 function Register() {
-
   const navigate = useNavigate();
 
-  const [formData, setFormData] = useState({
+  const initialFormData = {
     name: "",
     business_type: "",
     industry: "",
@@ -20,10 +19,13 @@ function Register() {
     owner_full_name: "",
     owner_email: "",
     password: "",
-  });
+  };
 
+  const [formData, setFormData] = useState(initialFormData);
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
   // Handle input changes
   const handleChange = (e) => {
@@ -35,17 +37,20 @@ function Register() {
     }));
   };
 
-  // Handle registration form submission
+  // Handle registration submission
   const handleSubmit = async (e) => {
     e.preventDefault();
 
+    setError("");
+    setSuccess("");
+
     if (formData.password !== confirmPassword) {
-      alert("Passwords do not match!");
+      setError("Passwords do not match.");
       return;
     }
 
     if (Number(formData.employee_count) < 1) {
-      alert("Employee count must be at least 1.");
+      setError("Employee count must be at least 1.");
       return;
     }
 
@@ -59,202 +64,344 @@ function Register() {
 
       const data = await registerUser(userData);
 
-      alert(
-        data.message ||
-        "Registration submitted successfully!"
+      setSuccess(
+        data.message || "Registration submitted successfully!"
       );
 
-      console.log("Registration response:", data);
-
-      // Reset form
-      setFormData({
-        name: "",
-        business_type: "",
-        industry: "",
-        country: "",
-        base_currency: "",
-        financial_year_start: "",
-        timezone: "Asia/Kolkata",
-        employee_count: "",
-        finance_contact: "",
-        owner_full_name: "",
-        owner_email: "",
-        password: "",
-      });
-
+      setFormData(initialFormData);
       setConfirmPassword("");
 
-    } catch (error) {
-      console.error("Registration failed:", error);
-      alert(error.message || "Registration failed.");
-
+    } catch (err) {
+      console.error("Registration failed:", err);
+      setError(err.message || "Registration failed.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="auth-page">
-      <div className="auth-card auth-card-wide">
-        <span className="page-kicker">AURON CFO COPILOT</span>
-        <h2>Create Your Account</h2>
+    <div className="register-page">
 
-      <p>
-        Register your organization and create a Business Owner account.
-      </p>
+      {/* LEFT BRANDING SECTION */}
 
-      <form onSubmit={handleSubmit}>
+      <aside className="register-brand-section">
+        <div className="register-brand-content">
+          <div className="register-brand-logo">A</div>
 
-        <h3>Company Information</h3>
+          <h1>Auron</h1>
+          <h2>CFO Copilot</h2>
 
-        <label>Company Name</label>
-        <input
-          type="text"
-          name="name"
-          placeholder="Enter company name"
-          value={formData.name}
-          onChange={handleChange}
-          required
-        />
+          <p>
+            Bring your organization's financial information
+            together in one organized workspace.
+          </p>
 
-        <label>Business Type</label>
-        <input
-          type="text"
-          name="business_type"
-          placeholder="Enter business type"
-          value={formData.business_type}
-          onChange={handleChange}
-          required
-        />
+          <div className="register-brand-divider"></div>
 
-        <label>Industry</label>
-        <input
-          type="text"
-          name="industry"
-          placeholder="Enter industry"
-          value={formData.industry}
-          onChange={handleChange}
-          required
-        />
+          <div className="register-brand-features">
+            <div>
+              <span>01</span>
+              <p>Organization Management</p>
+            </div>
 
-        <label>Country</label>
-        <input
-          type="text"
-          name="country"
-          placeholder="Enter country"
-          value={formData.country}
-          onChange={handleChange}
-          required
-        />
+            <div>
+              <span>02</span>
+              <p>Financial Workspace</p>
+            </div>
 
-        <label>Base Currency</label>
-        <input
-          type="text"
-          name="base_currency"
-          placeholder="Example: INR"
-          value={formData.base_currency}
-          onChange={handleChange}
-          required
-        />
+            <div>
+              <span>03</span>
+              <p>Role-Based Access</p>
+            </div>
+          </div>
+        </div>
 
-        <label>Financial Year Start</label>
-        <input
-          type="date"
-          name="financial_year_start"
-          value={formData.financial_year_start}
-          onChange={handleChange}
-          required
-        />
+        <div className="register-brand-footer">
+          © 2026 Auron CFO Copilot
+        </div>
+      </aside>
 
-        <label>Timezone</label>
-        <input
-          type="text"
-          name="timezone"
-          placeholder="Example: Asia/Kolkata"
-          value={formData.timezone}
-          onChange={handleChange}
-          required
-        />
+      {/* RIGHT REGISTRATION SECTION */}
 
-        <label>Number of Employees</label>
-        <input
-          type="number"
-          name="employee_count"
-          placeholder="Enter employee count"
-          value={formData.employee_count}
-          onChange={handleChange}
-          min="1"
-          required
-        />
+      <main className="register-form-section">
+        <div className="register-card">
 
-        <label>Finance Contact</label>
-        <input
-          type="text"
-          name="finance_contact"
-          placeholder="Finance contact email or phone"
-          value={formData.finance_contact}
-          onChange={handleChange}
-          required
-        />
+          <div className="register-header">
+            <span className="page-kicker">
+              GET STARTED
+            </span>
 
-        <h3>Owner Information</h3>
+            <h2>Create Your Account</h2>
 
-        <label>Owner Full Name</label>
-        <input
-          type="text"
-          name="owner_full_name"
-          placeholder="Enter full name"
-          value={formData.owner_full_name}
-          onChange={handleChange}
-          required
-        />
+            <p>
+              Register your organization and create a Business Owner account.
+            </p>
+          </div>
 
-        <label>Owner Email</label>
-        <input
-          type="email"
-          name="owner_email"
-          placeholder="Enter email address"
-          value={formData.owner_email}
-          onChange={handleChange}
-          required
-        />
+          {/* ALERT MESSAGES */}
 
-        <label>Password</label>
-        <input
-          type="password"
-          name="password"
-          placeholder="Create password"
-          value={formData.password}
-          onChange={handleChange}
-          required
-        />
+          {error && (
+            <div className="register-alert error" role="alert">
+              {error}
+            </div>
+          )}
 
-        <label>Confirm Password</label>
-        <input
-          type="password"
-          placeholder="Confirm password"
-          value={confirmPassword}
-          onChange={(e) => setConfirmPassword(e.target.value)}
-          required
-        />
+          {success && (
+            <div className="register-alert success" role="status">
+              {success}
+              <p>
+                Your organization registration is submitted.
+                Access will be available after approval.
+              </p>
+            </div>
+          )}
 
-        <button type="submit" disabled={loading}>
-          {loading ? "Registering..." : "Register"}
-        </button>
+          <form onSubmit={handleSubmit}>
 
-      </form>
+            {/* COMPANY INFORMATION */}
 
-      <p>
-        Already have an account?{" "}
+            <section className="register-form-section-group">
+              <div className="register-section-heading">
+                <span className="register-section-number">01</span>
+                <div>
+                  <h3>Company Information</h3>
+                  <p>Enter your organization details.</p>
+                </div>
+              </div>
 
-        <button
-          type="button"
-          onClick={() => navigate("/")}
-        >
-          Login
-        </button>
-      </p>
-      </div>
+              <div className="register-form-grid">
+
+                <div className="register-field">
+                  <label htmlFor="company-name">Company Name *</label>
+                  <input
+                    id="company-name"
+                    type="text"
+                    name="name"
+                    placeholder="Enter company name"
+                    value={formData.name}
+                    onChange={handleChange}
+                    required
+                  />
+                </div>
+
+                <div className="register-field">
+                  <label htmlFor="business-type">Business Type *</label>
+                  <input
+                    id="business-type"
+                    type="text"
+                    name="business_type"
+                    placeholder="Enter business type"
+                    value={formData.business_type}
+                    onChange={handleChange}
+                    required
+                  />
+                </div>
+
+                <div className="register-field">
+                  <label htmlFor="industry">Industry *</label>
+                  <input
+                    id="industry"
+                    type="text"
+                    name="industry"
+                    placeholder="Enter industry"
+                    value={formData.industry}
+                    onChange={handleChange}
+                    required
+                  />
+                </div>
+
+                <div className="register-field">
+                  <label htmlFor="country">Country *</label>
+                  <input
+                    id="country"
+                    type="text"
+                    name="country"
+                    placeholder="Enter country"
+                    value={formData.country}
+                    onChange={handleChange}
+                    required
+                  />
+                </div>
+
+                <div className="register-field">
+                  <label htmlFor="base-currency">Base Currency *</label>
+                  <input
+                    id="base-currency"
+                    type="text"
+                    name="base_currency"
+                    placeholder="Example: INR"
+                    value={formData.base_currency}
+                    onChange={handleChange}
+                    required
+                  />
+                </div>
+
+                <div className="register-field">
+                  <label htmlFor="financial-year">
+                    Financial Year Start *
+                  </label>
+                  <input
+                    id="financial-year"
+                    type="date"
+                    name="financial_year_start"
+                    value={formData.financial_year_start}
+                    onChange={handleChange}
+                    required
+                  />
+                </div>
+
+                <div className="register-field">
+                  <label htmlFor="timezone">Timezone *</label>
+                  <input
+                    id="timezone"
+                    type="text"
+                    name="timezone"
+                    placeholder="Example: Asia/Kolkata"
+                    value={formData.timezone}
+                    onChange={handleChange}
+                    required
+                  />
+                </div>
+
+                <div className="register-field">
+                  <label htmlFor="employee-count">
+                    Number of Employees *
+                  </label>
+                  <input
+                    id="employee-count"
+                    type="number"
+                    name="employee_count"
+                    placeholder="Enter employee count"
+                    value={formData.employee_count}
+                    onChange={handleChange}
+                    min="1"
+                    required
+                  />
+                </div>
+
+                <div className="register-field register-field-wide">
+                  <label htmlFor="finance-contact">
+                    Finance Contact *
+                  </label>
+                  <input
+                    id="finance-contact"
+                    type="text"
+                    name="finance_contact"
+                    placeholder="Finance contact email or phone"
+                    value={formData.finance_contact}
+                    onChange={handleChange}
+                    required
+                  />
+                </div>
+
+              </div>
+            </section>
+
+            {/* OWNER INFORMATION */}
+
+            <section className="register-form-section-group">
+              <div className="register-section-heading">
+                <span className="register-section-number">02</span>
+                <div>
+                  <h3>Owner Information</h3>
+                  <p>Create your Business Owner login details.</p>
+                </div>
+              </div>
+
+              <div className="register-form-grid">
+
+                <div className="register-field register-field-wide">
+                  <label htmlFor="owner-name">Owner Full Name *</label>
+                  <input
+                    id="owner-name"
+                    type="text"
+                    name="owner_full_name"
+                    placeholder="Enter full name"
+                    value={formData.owner_full_name}
+                    onChange={handleChange}
+                    required
+                  />
+                </div>
+
+                <div className="register-field register-field-wide">
+                  <label htmlFor="owner-email">Owner Email *</label>
+                  <input
+                    id="owner-email"
+                    type="email"
+                    name="owner_email"
+                    placeholder="Enter email address"
+                    value={formData.owner_email}
+                    onChange={handleChange}
+                    required
+                  />
+                </div>
+
+                <div className="register-field">
+                  <label htmlFor="owner-password">Password *</label>
+                  <input
+                    id="owner-password"
+                    type="password"
+                    name="password"
+                    autoComplete="new-password"
+                    placeholder="Create password"
+                    value={formData.password}
+                    onChange={handleChange}
+                    required
+                  />
+                </div>
+
+                <div className="register-field">
+                  <label htmlFor="confirm-password">
+                    Confirm Password *
+                  </label>
+                  <input
+                    id="confirm-password"
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="Confirm password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    required
+                  />
+                </div>
+
+              </div>
+            </section>
+
+            {/* SUBMIT */}
+
+            <div className="register-submit-section">
+              <button
+                type="submit"
+                className="register-submit-btn"
+                disabled={loading}
+              >
+                {loading ? "Submitting Registration..." : "Create Organization Account"}
+              </button>
+
+              <p>
+                By submitting, your organization will be sent for approval.
+              </p>
+            </div>
+
+          </form>
+
+          {/* LOGIN LINK */}
+
+          <div className="register-login-footer">
+            <span>Already have an account?</span>
+
+            <button
+              type="button"
+              onClick={() => navigate("/")}
+            >
+              Login
+            </button>
+          </div>
+
+        </div>
+      </main>
+
     </div>
   );
 }

@@ -31,7 +31,6 @@ function Transactions() {
   // Other states
   const [searchTerm, setSearchTerm] = useState("");
   const [filterType, setFilterType] = useState("all");
-
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -39,13 +38,10 @@ function Transactions() {
 
   // Convert API response into array
   const getList = (data) => {
-    return Array.isArray(data) ? data : data.results || [];
+    return Array.isArray(data) ? data : data?.results || [];
   };
 
-  // =====================================
-  // FETCH TRANSACTIONS
-  // =====================================
-
+  // Fetch transactions
   const fetchTransactions = async () => {
     try {
       const data = await apiRequest("/transactions/");
@@ -55,10 +51,7 @@ function Transactions() {
     }
   };
 
-  // =====================================
-  // FETCH ACCOUNTS AND CATEGORIES
-  // =====================================
-
+  // Fetch accounts and categories
   const fetchFormData = async () => {
     try {
       const [cashData, bankData, categoryData] = await Promise.all([
@@ -77,10 +70,7 @@ function Transactions() {
     }
   };
 
-  // =====================================
-  // LOAD PAGE DATA
-  // =====================================
-
+  // Load page data
   const loadPageData = async () => {
     setLoading(true);
     setError("");
@@ -102,10 +92,7 @@ function Transactions() {
     loadPageData();
   }, [user, navigate]);
 
-  // =====================================
-  // ACCOUNT CHANGE
-  // =====================================
-
+  // Account change
   const handleAccountChange = (accountId) => {
     setFinancialAccount(accountId);
 
@@ -116,10 +103,7 @@ function Transactions() {
     setCurrency(selectedAccount?.currency || "");
   };
 
-  // =====================================
-  // RESET FORM
-  // =====================================
-
+  // Reset form
   const resetForm = () => {
     setEditingId(null);
     setTransactionType("revenue");
@@ -131,13 +115,9 @@ function Transactions() {
     setCurrency("");
     setReferenceNumber("");
     setError("");
-    setSuccess("");
   };
 
-  // =====================================
-  // EDIT TRANSACTION
-  // =====================================
-
+  // Edit transaction
   const handleEdit = (transaction) => {
     setEditingId(transaction.id);
     setTransactionType(transaction.transaction_type);
@@ -160,10 +140,7 @@ function Transactions() {
     });
   };
 
-  // =====================================
-  // SUBMIT TRANSACTION
-  // =====================================
-
+  // Submit transaction
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -215,25 +192,27 @@ function Transactions() {
     setSaving(true);
 
     try {
-      if (editingId !== null) {
-        // Update existing transaction
+      const isEditing = editingId !== null;
+
+      if (isEditing) {
         await apiRequest(`/transactions/${editingId}/`, {
           method: "PATCH",
           body: JSON.stringify(payload),
         });
-
-        setSuccess("Transaction updated successfully.");
       } else {
-        // Create new transaction
         await apiRequest("/transactions/", {
           method: "POST",
           body: JSON.stringify(payload),
         });
-
-        setSuccess("Transaction created successfully.");
       }
 
       resetForm();
+      setSuccess(
+        isEditing
+          ? "Transaction updated successfully."
+          : "Transaction created successfully."
+      );
+
       await fetchTransactions();
     } catch (err) {
       setError(err.message || "Failed to save transaction.");
@@ -242,10 +221,7 @@ function Transactions() {
     }
   };
 
-  // =====================================
-  // MARK TRANSACTION AS REVIEWED
-  // =====================================
-
+  // Mark transaction as reviewed
   const handleReview = async (transactionId) => {
     setError("");
     setSuccess("");
@@ -262,40 +238,29 @@ function Transactions() {
     }
   };
 
-  // =====================================
-  // FILTER CATEGORIES
-  // =====================================
-
+  // Filter categories by transaction type
   const filteredCategories = categories.filter(
     (item) =>
       item.category_type === transactionType &&
       item.is_active
   );
 
-  // =====================================
-  // FILTER TRANSACTIONS
-  // =====================================
-
+  // Filter transactions
   const filteredTransactions = transactions.filter((item) => {
     const matchesType =
       filterType === "all" ||
       item.transaction_type === filterType;
 
+    const search = searchTerm.toLowerCase();
+
     const matchesSearch =
-      item.description
-        ?.toLowerCase()
-        .includes(searchTerm.toLowerCase()) ||
-      item.reference_number
-        ?.toLowerCase()
-        .includes(searchTerm.toLowerCase());
+      item.description?.toLowerCase().includes(search) ||
+      item.reference_number?.toLowerCase().includes(search);
 
     return matchesType && matchesSearch;
   });
 
-  // =====================================
-  // ACCOUNT NAME
-  // =====================================
-
+  // Account name
   const getAccountName = (accountId) => {
     const account = accounts.find(
       (item) => String(item.id) === String(accountId)
@@ -304,10 +269,7 @@ function Transactions() {
     return account?.account_name || `Account #${accountId}`;
   };
 
-  // =====================================
-  // CATEGORY NAME
-  // =====================================
-
+  // Category name
   const getCategoryName = (categoryId) => {
     const selectedCategory = categories.find(
       (item) => String(item.id) === String(categoryId)
@@ -315,6 +277,19 @@ function Transactions() {
 
     return selectedCategory?.name || "-";
   };
+
+  // Summary values
+  const revenueCount = transactions.filter(
+    (item) => item.transaction_type === "revenue"
+  ).length;
+
+  const expenseCount = transactions.filter(
+    (item) => item.transaction_type === "expense"
+  ).length;
+
+  const pendingCount = transactions.filter(
+    (item) => item.review_status === "pending"
+  ).length;
 
   if (!user) {
     return null;
@@ -325,309 +300,402 @@ function Transactions() {
       user={user}
       onLogout={() => navigate("/", { replace: true })}
     >
-      <div>
-        <h1>Transactions Management</h1>
+      <div className="transactions-page">
 
-        <p>
-          Manage your organization's revenue and expense transactions.
-        </p>
+        {/* PAGE HEADER */}
 
-        <button
-          type="button"
-          onClick={loadPageData}
-          disabled={loading}
-        >
-          {loading ? "Refreshing..." : "Refresh Transactions"}
-        </button>
+        <div className="transactions-header">
+          <div>
+            <span className="dashboard-eyebrow">
+              FINANCIAL MANAGEMENT
+            </span>
+            <h1>Transactions</h1>
+            <p>
+              Manage your organization's revenue and expense transactions.
+            </p>
+          </div>
 
-        <hr />
+          <button
+            type="button"
+            className="transactions-refresh-btn"
+            onClick={loadPageData}
+            disabled={loading}
+          >
+            {loading ? "Refreshing..." : "↻ Refresh"}
+          </button>
+        </div>
 
-        {/* ERROR AND SUCCESS MESSAGES */}
+        {/* ALERT MESSAGES */}
 
         {error && (
-          <p style={{ color: "red" }}>
+          <div className="transactions-alert error">
             {error}
-          </p>
+          </div>
         )}
 
         {success && (
-          <p style={{ color: "green" }}>
+          <div className="transactions-alert success">
             {success}
-          </p>
+          </div>
         )}
 
-        {/* ADD / EDIT TRANSACTION FORM */}
+        {/* SUMMARY CARDS */}
 
-        <h2>
-          {editingId !== null
-            ? "Edit Transaction"
-            : "Add New Transaction"}
-        </h2>
-
-        <form onSubmit={handleSubmit}>
-          <div>
-            <label htmlFor="transactionType">
-              Transaction Type
-            </label>
-
-            <select
-              id="transactionType"
-              value={transactionType}
-              onChange={(e) => {
-                setTransactionType(e.target.value);
-                setCategory("");
-              }}
-              required
-            >
-              <option value="revenue">Revenue</option>
-              <option value="expense">Expense</option>
-            </select>
+        <section className="transactions-summary-grid">
+          <div className="transactions-summary-card">
+            <div className="transactions-summary-top">
+              <span>Total Transactions</span>
+              <span className="transactions-summary-icon">📋</span>
+            </div>
+            <h2>{transactions.length}</h2>
+            <p>All recorded transactions</p>
           </div>
 
-          <div>
-            <label htmlFor="financialAccount">
-              Financial Account
-            </label>
-
-            <select
-              id="financialAccount"
-              value={financialAccount}
-              onChange={(e) => handleAccountChange(e.target.value)}
-              required
-            >
-              <option value="">Select Account</option>
-
-              {accounts
-                .filter((account) => account.is_active)
-                .map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.account_name} ({account.account_type})
-                  </option>
-                ))}
-            </select>
+          <div className="transactions-summary-card">
+            <div className="transactions-summary-top">
+              <span>Revenue</span>
+              <span className="transactions-summary-icon revenue">↗</span>
+            </div>
+            <h2>{revenueCount}</h2>
+            <p>Revenue transactions</p>
           </div>
 
-          <div>
-            <label htmlFor="category">
-              Category
-            </label>
-
-            <select
-              id="category"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-            >
-              <option value="">Select Category (Optional)</option>
-
-              {filteredCategories.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
+          <div className="transactions-summary-card">
+            <div className="transactions-summary-top">
+              <span>Expenses</span>
+              <span className="transactions-summary-icon expense">↘</span>
+            </div>
+            <h2>{expenseCount}</h2>
+            <p>Expense transactions</p>
           </div>
 
-          <div>
-            <label htmlFor="transactionDate">
-              Transaction Date
-            </label>
+          <div className="transactions-summary-card">
+            <div className="transactions-summary-top">
+              <span>Pending Review</span>
+              <span className="transactions-summary-icon pending">◷</span>
+            </div>
+            <h2>{pendingCount}</h2>
+            <p>Awaiting review</p>
+          </div>
+        </section>
 
-            <input
-              id="transactionDate"
-              type="date"
-              value={transactionDate}
-              onChange={(e) => setTransactionDate(e.target.value)}
-              required
-            />
+        {/* ADD / EDIT FORM */}
+
+        <section className="transactions-form-card">
+          <div className="transactions-section-heading">
+            <div>
+              <span className="dashboard-eyebrow">
+                TRANSACTION ENTRY
+              </span>
+              <h2>
+                {editingId !== null
+                  ? "Edit Transaction"
+                  : "Add New Transaction"}
+              </h2>
+              <p>Enter the details of your financial transaction.</p>
+            </div>
+
+            {editingId !== null && (
+              <span className="transactions-edit-badge">
+                Editing Transaction
+              </span>
+            )}
           </div>
 
-          <div>
-            <label htmlFor="description">
-              Description
-            </label>
+          <form onSubmit={handleSubmit}>
+            <div className="transactions-form-grid">
 
-            <input
-              id="description"
-              type="text"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Enter transaction description"
-              maxLength={255}
-              required
-            />
-          </div>
+              <div className="transactions-field">
+                <label htmlFor="transactionType">Transaction Type *</label>
+                <select
+                  id="transactionType"
+                  value={transactionType}
+                  onChange={(e) => {
+                    setTransactionType(e.target.value);
+                    setCategory("");
+                  }}
+                  required
+                >
+                  <option value="revenue">Revenue</option>
+                  <option value="expense">Expense</option>
+                </select>
+              </div>
 
-          <div>
-            <label htmlFor="amount">
-              Amount
-            </label>
+              <div className="transactions-field">
+                <label htmlFor="financialAccount">Financial Account *</label>
+                <select
+                  id="financialAccount"
+                  value={financialAccount}
+                  onChange={(e) => handleAccountChange(e.target.value)}
+                  required
+                >
+                  <option value="">Select Account</option>
+                  {accounts
+                    .filter((account) => account.is_active)
+                    .map((account) => (
+                      <option key={account.id} value={account.id}>
+                        {account.account_name} ({account.account_type})
+                      </option>
+                    ))}
+                </select>
+              </div>
 
-            <input
-              id="amount"
-              type="number"
-              min="0.01"
-              step="0.01"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="Enter amount"
-              required
-            />
-          </div>
+              <div className="transactions-field">
+                <label htmlFor="category">Category</label>
+                <select
+                  id="category"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                >
+                  <option value="">Select Category (Optional)</option>
+                  {filteredCategories.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          <div>
-            <label htmlFor="currency">
-              Currency
-            </label>
+              <div className="transactions-field">
+                <label htmlFor="transactionDate">Transaction Date *</label>
+                <input
+                  id="transactionDate"
+                  type="date"
+                  value={transactionDate}
+                  onChange={(e) => setTransactionDate(e.target.value)}
+                  required
+                />
+              </div>
 
-            <input
-              id="currency"
-              type="text"
-              value={currency}
-              readOnly
-            />
-          </div>
+              <div className="transactions-field transactions-field-wide">
+                <label htmlFor="description">Description *</label>
+                <input
+                  id="description"
+                  type="text"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Enter transaction description"
+                  maxLength={255}
+                  required
+                />
+              </div>
 
-          <div>
-            <label htmlFor="referenceNumber">
-              Reference Number
-            </label>
+              <div className="transactions-field">
+                <label htmlFor="amount">Amount *</label>
+                <input
+                  id="amount"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  placeholder="Enter amount"
+                  required
+                />
+              </div>
 
-            <input
-              id="referenceNumber"
-              type="text"
-              value={referenceNumber}
-              onChange={(e) => setReferenceNumber(e.target.value)}
-              placeholder="Enter reference number (optional)"
-              maxLength={100}
-            />
-          </div>
+              <div className="transactions-field">
+                <label htmlFor="currency">Currency</label>
+                <input
+                  id="currency"
+                  type="text"
+                  value={currency}
+                  readOnly
+                  placeholder="Select an account first"
+                />
+              </div>
 
-          <br />
+              <div className="transactions-field transactions-field-wide">
+                <label htmlFor="referenceNumber">Reference Number</label>
+                <input
+                  id="referenceNumber"
+                  type="text"
+                  value={referenceNumber}
+                  onChange={(e) => setReferenceNumber(e.target.value)}
+                  placeholder="Enter reference number (optional)"
+                  maxLength={100}
+                />
+              </div>
+            </div>
 
-          <button type="submit" disabled={saving}>
-            {saving
-              ? "Saving..."
-              : editingId !== null
-              ? "Update Transaction"
-              : "Add Transaction"}
-          </button>
+            <div className="transactions-form-actions">
+              <button
+                type="submit"
+                className="transactions-primary-btn"
+                disabled={saving}
+              >
+                {saving
+                  ? "Saving..."
+                  : editingId !== null
+                  ? "Update Transaction"
+                  : "Add Transaction"}
+              </button>
 
-          {editingId !== null && (
-            <button type="button" onClick={resetForm}>
-              Cancel Edit
-            </button>
-          )}
-        </form>
-
-        <hr />
+              {editingId !== null && (
+                <button
+                  type="button"
+                  className="transactions-cancel-btn"
+                  onClick={() => {
+                    resetForm();
+                    setSuccess("");
+                  }}
+                >
+                  Cancel Edit
+                </button>
+              )}
+            </div>
+          </form>
+        </section>
 
         {/* TRANSACTION LIST */}
 
-        <h2>All Transactions</h2>
+        <section className="transactions-list-card">
+          <div className="transactions-section-heading">
+            <div>
+              <span className="dashboard-eyebrow">
+                FINANCIAL RECORDS
+              </span>
+              <h2>All Transactions</h2>
+              <p>Search, filter and review your recorded transactions.</p>
+            </div>
 
-        <div>
-          <label htmlFor="searchTransactions">
-            Search Transactions
-          </label>
+            <span className="transactions-record-count">
+              {filteredTransactions.length} Records
+            </span>
+          </div>
 
-          <input
-            id="searchTransactions"
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search description or reference number"
-          />
-        </div>
+          {/* SEARCH AND FILTER */}
 
-        <div>
-          <label htmlFor="filterType">
-            Filter by Type
-          </label>
+          <div className="transactions-toolbar">
+            <div className="transactions-search">
+              <label htmlFor="searchTransactions">Search Transactions</label>
+              <input
+                id="searchTransactions"
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search description or reference number"
+              />
+            </div>
 
-          <select
-            id="filterType"
-            value={filterType}
-            onChange={(e) => setFilterType(e.target.value)}
-          >
-            <option value="all">All Transactions</option>
-            <option value="revenue">Revenue</option>
-            <option value="expense">Expense</option>
-          </select>
-        </div>
+            <div className="transactions-filter">
+              <label htmlFor="filterType">Transaction Type</label>
+              <select
+                id="filterType"
+                value={filterType}
+                onChange={(e) => setFilterType(e.target.value)}
+              >
+                <option value="all">All Transactions</option>
+                <option value="revenue">Revenue</option>
+                <option value="expense">Expense</option>
+              </select>
+            </div>
+          </div>
 
-        {loading ? (
-          <p>Loading transactions...</p>
-        ) : filteredTransactions.length === 0 ? (
-          <p>No transactions found.</p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Type</th>
-                <th>Description</th>
-                <th>Account</th>
-                <th>Category</th>
-                <th>Amount</th>
-                <th>Reference</th>
-                <th>Review Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
+          {/* TABLE */}
 
-            <tbody>
-              {filteredTransactions.map((item) => (
-                <tr key={item.id}>
-                  <td>{item.transaction_date}</td>
+          {loading ? (
+            <div className="transactions-empty-state">
+              Loading transactions...
+            </div>
+          ) : filteredTransactions.length === 0 ? (
+            <div className="transactions-empty-state">
+              <span>📋</span>
+              <h3>No transactions found</h3>
+              <p>Try changing your search or filter.</p>
+            </div>
+          ) : (
+            <div className="transactions-table-wrapper">
+              <table className="transactions-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Type</th>
+                    <th>Description</th>
+                    <th>Account</th>
+                    <th>Category</th>
+                    <th>Amount</th>
+                    <th>Reference</th>
+                    <th>Review Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
 
-                  <td>{item.transaction_type}</td>
+                <tbody>
+                  {filteredTransactions.map((item) => (
+                    <tr key={item.id}>
+                      <td>{item.transaction_date}</td>
 
-                  <td>{item.description}</td>
+                      <td>
+                        <span
+                          className={`transaction-type-badge ${item.transaction_type}`}
+                        >
+                          {item.transaction_type}
+                        </span>
+                      </td>
 
-                  <td>
-                    {getAccountName(item.financial_account)}
-                  </td>
+                      <td className="transaction-description">
+                        {item.description}
+                      </td>
 
-                  <td>
-                    {getCategoryName(item.category)}
-                  </td>
+                      <td>{getAccountName(item.financial_account)}</td>
 
-                  <td>
-                    {item.currency} {item.amount}
-                  </td>
+                      <td>{getCategoryName(item.category)}</td>
 
-                  <td>{item.reference_number || "-"}</td>
+                      <td className="transaction-amount">
+                        {item.currency} {item.amount}
+                      </td>
 
-                  <td>{item.review_status}</td>
+                      <td>{item.reference_number || "-"}</td>
 
-                  <td>
-                    <button
-                      type="button"
-                      onClick={() => handleEdit(item)}
-                    >
-                      Edit
-                    </button>
+                      <td>
+                        <span
+                          className={`transaction-status-badge ${
+                            item.review_status === "pending"
+                              ? "pending"
+                              : "reviewed"
+                          }`}
+                        >
+                          {item.review_status || "Unknown"}
+                        </span>
+                      </td>
 
-                    {item.review_status === "pending" && (
-                      <button
-                        type="button"
-                        onClick={() => handleReview(item.id)}
-                      >
-                        Mark Reviewed
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+                      <td>
+                        <div className="transaction-action-buttons">
+                          <button
+                            type="button"
+                            className="transaction-edit-btn"
+                            onClick={() => handleEdit(item)}
+                          >
+                            Edit
+                          </button>
 
-        <hr />
+                          {item.review_status === "pending" && (
+                            <button
+                              type="button"
+                              className="transaction-review-btn"
+                              onClick={() => handleReview(item.id)}
+                            >
+                              Mark Reviewed
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
 
-        <p>
-          Total Transactions: {filteredTransactions.length}
-        </p>
+          <div className="transactions-list-footer">
+            Showing {filteredTransactions.length} of {transactions.length} transactions
+          </div>
+        </section>
+
+        <footer className="dashboard-footer">
+          Auron CFO Copilot · Transactions Management
+        </footer>
       </div>
     </MainLayout>
   );

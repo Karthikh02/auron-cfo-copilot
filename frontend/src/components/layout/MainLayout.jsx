@@ -4,13 +4,13 @@ import Header from "./Header";
 
 function MainLayout({ children, user, onLogout }) {
   return (
-    <div>
+    <div className="app-shell">
       <Sidebar user={user} />
 
-      <div>
+      <div className="app-workspace">
         <Header user={user} onLogout={onLogout} />
 
-        <main>
+        <main className="app-main-content">
           {children}
         </main>
       </div>

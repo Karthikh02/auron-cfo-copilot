@@ -10,7 +10,6 @@ function Branches() {
 
   const user = location.state?.user;
 
-  // Get logged-in user's organization
   const organizationId =
     user?.organizations?.[0]?.organization_id;
 
@@ -42,31 +41,20 @@ function Branches() {
     return Array.isArray(data) ? data : data.results || [];
   };
 
-  // =====================================
-  // FETCH BRANCHES
-  // =====================================
-
+  // Fetch branches
   const fetchBranches = async () => {
     try {
-      const data = await apiRequest(
-        "/organizations/branches/"
-      );
-
+      const data = await apiRequest("/organizations/branches/");
       const branchList = getList(data);
 
-      const organizationBranches = branchList.filter(
-        (item) => {
-          const itemOrganizationId =
-            typeof item.organization === "object"
-              ? item.organization?.id
-              : item.organization;
+      const organizationBranches = branchList.filter((item) => {
+        const itemOrganizationId =
+          typeof item.organization === "object"
+            ? item.organization?.id
+            : item.organization;
 
-          return (
-            String(itemOrganizationId) ===
-            String(organizationId)
-          );
-        }
-      );
+        return String(itemOrganizationId) === String(organizationId);
+      });
 
       setBranches(organizationBranches);
     } catch (err) {
@@ -74,31 +62,20 @@ function Branches() {
     }
   };
 
-  // =====================================
-  // FETCH DEPARTMENTS
-  // =====================================
-
+  // Fetch departments
   const fetchDepartments = async () => {
     try {
-      const data = await apiRequest(
-        "/organizations/departments/"
-      );
-
+      const data = await apiRequest("/organizations/departments/");
       const departmentList = getList(data);
 
-      const organizationDepartments = departmentList.filter(
-        (item) => {
-          const itemOrganizationId =
-            typeof item.organization === "object"
-              ? item.organization?.id
-              : item.organization;
+      const organizationDepartments = departmentList.filter((item) => {
+        const itemOrganizationId =
+          typeof item.organization === "object"
+            ? item.organization?.id
+            : item.organization;
 
-          return (
-            String(itemOrganizationId) ===
-            String(organizationId)
-          );
-        }
-      );
+        return String(itemOrganizationId) === String(organizationId);
+      });
 
       setDepartments(organizationDepartments);
     } catch (err) {
@@ -106,10 +83,7 @@ function Branches() {
     }
   };
 
-  // =====================================
-  // LOAD PAGE DATA
-  // =====================================
-
+  // Load page data
   const loadPageData = async () => {
     if (!organizationId) {
       setError("Organization information is not available.");
@@ -136,10 +110,7 @@ function Branches() {
     loadPageData();
   }, [user, organizationId, navigate]);
 
-  // =====================================
-  // RESET FORM
-  // =====================================
-
+  // Reset form
   const resetForm = () => {
     setEditingId(null);
     setBranchName("");
@@ -150,18 +121,11 @@ function Branches() {
     setCountry("");
   };
 
-  // =====================================
-  // EDIT BRANCH
-  // =====================================
-
+  // Edit branch
   const handleEdit = (item) => {
     setEditingId(item.id);
     setBranchName(item.branch_name);
-
-    setDepartment(
-      item.department ? String(item.department) : ""
-    );
-
+    setDepartment(item.department ? String(item.department) : "");
     setAddress(item.address);
     setCity(item.city);
     setState(item.state);
@@ -176,10 +140,7 @@ function Branches() {
     });
   };
 
-  // =====================================
-  // ADD / UPDATE BRANCH
-  // =====================================
-
+  // Add or update branch
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -216,7 +177,6 @@ function Branches() {
 
     try {
       if (editingId !== null) {
-        // Update existing branch
         delete payload.organization;
 
         await apiRequest(
@@ -229,7 +189,6 @@ function Branches() {
 
         setSuccess("Branch updated successfully.");
       } else {
-        // Create new branch
         await apiRequest("/organizations/branches/", {
           method: "POST",
           body: JSON.stringify(payload),
@@ -247,10 +206,7 @@ function Branches() {
     }
   };
 
-  // =====================================
-  // ACTIVATE / DEACTIVATE BRANCH
-  // =====================================
-
+  // Activate or deactivate branch
   const handleStatusChange = async (item) => {
     setError("");
     setSuccess("");
@@ -280,21 +236,12 @@ function Branches() {
     }
   };
 
-  // =====================================
-  // FILTER BRANCHES
-  // =====================================
-
+  // Filter branches
   const filteredBranches = branches.filter((item) => {
     const matchesSearch =
-      item.branch_name
-        ?.toLowerCase()
-        .includes(searchTerm.toLowerCase()) ||
-      item.city
-        ?.toLowerCase()
-        .includes(searchTerm.toLowerCase()) ||
-      item.state
-        ?.toLowerCase()
-        .includes(searchTerm.toLowerCase());
+      item.branch_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      item.city?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      item.state?.toLowerCase().includes(searchTerm.toLowerCase());
 
     const matchesStatus =
       filterStatus === "all" ||
@@ -304,10 +251,7 @@ function Branches() {
     return matchesSearch && matchesStatus;
   });
 
-  // =====================================
-  // DEPARTMENT NAME
-  // =====================================
-
+  // Department name
   const getDepartmentName = (departmentId) => {
     const selectedDepartment = departments.find(
       (item) => String(item.id) === String(departmentId)
@@ -315,6 +259,10 @@ function Branches() {
 
     return selectedDepartment?.name || "-";
   };
+
+  // Summary counts
+  const activeCount = branches.filter((item) => item.is_active).length;
+  const inactiveCount = branches.length - activeCount;
 
   if (!user) {
     return null;
@@ -325,274 +273,338 @@ function Branches() {
       user={user}
       onLogout={() => navigate("/", { replace: true })}
     >
-      <div>
-        <h1>Branches Management</h1>
+      <div className="branches-page">
 
-        <p>
-          Manage your organization's branches and their details.
-        </p>
+        {/* Page Header */}
+        <div className="branches-header">
+          <div>
+            <span className="branches-eyebrow">
+              ORGANIZATION MANAGEMENT
+            </span>
 
-        <button
-          type="button"
-          onClick={loadPageData}
-          disabled={loading}
-        >
-          {loading ? "Refreshing..." : "Refresh Branches"}
-        </button>
+            <h1>Branches Management</h1>
 
-        <hr />
+            <p>
+              Manage your organization's branches and their details.
+            </p>
+          </div>
 
-        {/* ERROR AND SUCCESS MESSAGES */}
+          <button
+            type="button"
+            className="branches-refresh-btn"
+            onClick={loadPageData}
+            disabled={loading}
+          >
+            {loading ? "Refreshing..." : "Refresh Branches"}
+          </button>
+        </div>
 
+        {/* Alerts */}
         {error && (
-          <p style={{ color: "red" }}>
+          <div className="branches-alert branches-alert-error">
             {error}
-          </p>
+          </div>
         )}
 
         {success && (
-          <p style={{ color: "green" }}>
+          <div className="branches-alert branches-alert-success">
             {success}
-          </p>
+          </div>
         )}
 
-        {/* ADD / EDIT BRANCH FORM */}
-
-        <h2>
-          {editingId !== null
-            ? "Edit Branch"
-            : "Add New Branch"}
-        </h2>
-
-        <form onSubmit={handleSubmit}>
-          <div>
-            <label htmlFor="branchName">
-              Branch Name
-            </label>
-
-            <input
-              id="branchName"
-              type="text"
-              value={branchName}
-              onChange={(e) => setBranchName(e.target.value)}
-              placeholder="Enter branch name"
-              maxLength={255}
-              required
-            />
+        {/* Summary Cards */}
+        <div className="branches-summary-grid">
+          <div className="branches-summary-card">
+            <span>Total Branches</span>
+            <h2>{branches.length}</h2>
+            <p>Registered branches</p>
           </div>
 
-          <div>
-            <label htmlFor="department">
-              Department (Optional)
-            </label>
-
-            <select
-              id="department"
-              value={department}
-              onChange={(e) => setDepartment(e.target.value)}
-            >
-              <option value="">Select Department</option>
-
-              {departments
-                .filter((item) => item.is_active)
-                .map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-            </select>
+          <div className="branches-summary-card">
+            <span>Active Branches</span>
+            <h2>{activeCount}</h2>
+            <p>Currently active</p>
           </div>
 
-          <div>
-            <label htmlFor="address">
-              Address
-            </label>
-
-            <textarea
-              id="address"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder="Enter branch address"
-              rows="3"
-              required
-            />
+          <div className="branches-summary-card">
+            <span>Inactive Branches</span>
+            <h2>{inactiveCount}</h2>
+            <p>Currently inactive</p>
           </div>
-
-          <div>
-            <label htmlFor="city">
-              City
-            </label>
-
-            <input
-              id="city"
-              type="text"
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              placeholder="Enter city"
-              maxLength={100}
-              required
-            />
-          </div>
-
-          <div>
-            <label htmlFor="state">
-              State
-            </label>
-
-            <input
-              id="state"
-              type="text"
-              value={state}
-              onChange={(e) => setState(e.target.value)}
-              placeholder="Enter state"
-              maxLength={100}
-              required
-            />
-          </div>
-
-          <div>
-            <label htmlFor="country">
-              Country
-            </label>
-
-            <input
-              id="country"
-              type="text"
-              value={country}
-              onChange={(e) => setCountry(e.target.value)}
-              placeholder="Enter country"
-              maxLength={100}
-              required
-            />
-          </div>
-
-          <br />
-
-          <button type="submit" disabled={saving}>
-            {saving
-              ? "Saving..."
-              : editingId !== null
-              ? "Update Branch"
-              : "Add Branch"}
-          </button>
-
-          {editingId !== null && (
-            <button
-              type="button"
-              onClick={resetForm}
-            >
-              Cancel Edit
-            </button>
-          )}
-        </form>
-
-        <hr />
-
-        {/* BRANCH LIST */}
-
-        <h2>All Branches</h2>
-
-        <div>
-          <label htmlFor="searchBranches">
-            Search Branches
-          </label>
-
-          <input
-            id="searchBranches"
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search branch name, city or state"
-          />
         </div>
 
-        <div>
-          <label htmlFor="filterBranchStatus">
-            Filter by Status
-          </label>
+        {/* Add / Edit Branch Form */}
+        <section className="branches-section">
+          <div className="branches-section-heading">
+            <div>
+              <h2>
+                {editingId !== null ? "Edit Branch" : "Add New Branch"}
+              </h2>
 
-          <select
-            id="filterBranchStatus"
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
+              <p>
+                Enter the branch information below.
+              </p>
+            </div>
+          </div>
+
+          <form
+            className="branches-form"
+            onSubmit={handleSubmit}
           >
-            <option value="all">All Statuses</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </select>
+            <div className="branches-form-grid">
+
+              <div className="branches-form-group">
+                <label htmlFor="branchName">Branch Name *</label>
+
+                <input
+                  id="branchName"
+                  type="text"
+                  value={branchName}
+                  onChange={(e) => setBranchName(e.target.value)}
+                  placeholder="Enter branch name"
+                  maxLength={255}
+                  required
+                />
+              </div>
+
+              <div className="branches-form-group">
+                <label htmlFor="department">
+                  Department (Optional)
+                </label>
+
+                <select
+                  id="department"
+                  value={department}
+                  onChange={(e) => setDepartment(e.target.value)}
+                >
+                  <option value="">Select Department</option>
+
+                  {departments
+                    .filter((item) => item.is_active)
+                    .map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div className="branches-form-group branches-full-width">
+                <label htmlFor="address">Address *</label>
+
+                <textarea
+                  id="address"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder="Enter branch address"
+                  rows="3"
+                  required
+                />
+              </div>
+
+              <div className="branches-form-group">
+                <label htmlFor="city">City *</label>
+
+                <input
+                  id="city"
+                  type="text"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="Enter city"
+                  maxLength={100}
+                  required
+                />
+              </div>
+
+              <div className="branches-form-group">
+                <label htmlFor="state">State *</label>
+
+                <input
+                  id="state"
+                  type="text"
+                  value={state}
+                  onChange={(e) => setState(e.target.value)}
+                  placeholder="Enter state"
+                  maxLength={100}
+                  required
+                />
+              </div>
+
+              <div className="branches-form-group">
+                <label htmlFor="country">Country *</label>
+
+                <input
+                  id="country"
+                  type="text"
+                  value={country}
+                  onChange={(e) => setCountry(e.target.value)}
+                  placeholder="Enter country"
+                  maxLength={100}
+                  required
+                />
+              </div>
+
+            </div>
+
+            <div className="branches-form-actions">
+              <button
+                type="submit"
+                className="branches-primary-btn"
+                disabled={saving}
+              >
+                {saving
+                  ? "Saving..."
+                  : editingId !== null
+                  ? "Update Branch"
+                  : "Add Branch"}
+              </button>
+
+              {editingId !== null && (
+                <button
+                  type="button"
+                  className="branches-secondary-btn"
+                  onClick={resetForm}
+                >
+                  Cancel Edit
+                </button>
+              )}
+            </div>
+          </form>
+        </section>
+
+        {/* Branch List */}
+        <section className="branches-section">
+          <div className="branches-section-heading">
+            <div>
+              <h2>All Branches</h2>
+              <p>View and manage your registered branches.</p>
+            </div>
+
+            <span className="branches-count">
+              {filteredBranches.length} branches
+            </span>
+          </div>
+
+          {/* Search and Filters */}
+          <div className="branches-filter-bar">
+            <div className="branches-search-group">
+              <label htmlFor="searchBranches">
+                Search Branches
+              </label>
+
+              <input
+                id="searchBranches"
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search name, city or state"
+              />
+            </div>
+
+            <div className="branches-status-group">
+              <label htmlFor="filterBranchStatus">
+                Filter by Status
+              </label>
+
+              <select
+                id="filterBranchStatus"
+                value={filterStatus}
+                onChange={(e) => setFilterStatus(e.target.value)}
+              >
+                <option value="all">All Statuses</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Table */}
+          {loading ? (
+            <div className="branches-empty">
+              Loading branches...
+            </div>
+          ) : filteredBranches.length === 0 ? (
+            <div className="branches-empty">
+              No branches found.
+            </div>
+          ) : (
+            <div className="branches-table-wrapper">
+              <table className="branches-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Branch Name</th>
+                    <th>Department</th>
+                    <th>City</th>
+                    <th>State</th>
+                    <th>Country</th>
+                    <th>Address</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {filteredBranches.map((item) => (
+                    <tr key={item.id}>
+                      <td>{item.id}</td>
+                      <td className="branches-name-cell">
+                        {item.branch_name}
+                      </td>
+                      <td>{getDepartmentName(item.department)}</td>
+                      <td>{item.city}</td>
+                      <td>{item.state}</td>
+                      <td>{item.country}</td>
+                      <td>{item.address}</td>
+
+                      <td>
+                        <span
+                          className={
+                            item.is_active
+                              ? "branches-status active"
+                              : "branches-status inactive"
+                          }
+                        >
+                          {item.is_active ? "Active" : "Inactive"}
+                        </span>
+                      </td>
+
+                      <td>
+                        <div className="branches-table-actions">
+                          <button
+                            type="button"
+                            className="branches-edit-btn"
+                            onClick={() => handleEdit(item)}
+                          >
+                            Edit
+                          </button>
+
+                          <button
+                            type="button"
+                            className={
+                              item.is_active
+                                ? "branches-deactivate-btn"
+                                : "branches-activate-btn"
+                            }
+                            onClick={() => handleStatusChange(item)}
+                          >
+                            {item.is_active ? "Deactivate" : "Activate"}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        {/* Footer */}
+        <div className="branches-footer">
+          Showing {filteredBranches.length} of {branches.length} branches
         </div>
 
-        {loading ? (
-          <p>Loading branches...</p>
-        ) : filteredBranches.length === 0 ? (
-          <p>No branches found.</p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Branch Name</th>
-                <th>Department</th>
-                <th>City</th>
-                <th>State</th>
-                <th>Country</th>
-                <th>Address</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {filteredBranches.map((item) => (
-                <tr key={item.id}>
-                  <td>{item.id}</td>
-
-                  <td>{item.branch_name}</td>
-
-                  <td>
-                    {getDepartmentName(item.department)}
-                  </td>
-
-                  <td>{item.city}</td>
-
-                  <td>{item.state}</td>
-
-                  <td>{item.country}</td>
-
-                  <td>{item.address}</td>
-
-                  <td>
-                    {item.is_active ? "Active" : "Inactive"}
-                  </td>
-
-                  <td>
-                    <button
-                      type="button"
-                      onClick={() => handleEdit(item)}
-                    >
-                      Edit
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleStatusChange(item)}
-                    >
-                      {item.is_active
-                        ? "Deactivate"
-                        : "Activate"}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-
-        <hr />
-
-        <p>
-          Total Branches: {filteredBranches.length}
-        </p>
       </div>
     </MainLayout>
   );

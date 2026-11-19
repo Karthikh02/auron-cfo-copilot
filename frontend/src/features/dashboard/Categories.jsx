@@ -9,65 +9,46 @@ function Categories() {
   const navigate = useNavigate();
 
   const user = location.state?.user;
+  const organizationId = user?.organizations?.[0]?.organization_id;
 
-  // Get the logged-in user's organization
-  const organizationId =
-    user?.organizations?.[0]?.organization_id;
-
-  // Data states
   const [categories, setCategories] = useState([]);
 
-  // Form states
   const [editingId, setEditingId] = useState(null);
   const [name, setName] = useState("");
   const [categoryType, setCategoryType] = useState("revenue");
   const [description, setDescription] = useState("");
 
-  // Search and filter states
   const [searchTerm, setSearchTerm] = useState("");
   const [filterType, setFilterType] = useState("all");
   const [filterStatus, setFilterStatus] = useState("all");
 
-  // Other states
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  // Convert API response into an array
   const getList = (data) => {
-    return Array.isArray(data) ? data : data.results || [];
+    return Array.isArray(data) ? data : data?.results || [];
   };
 
-  // =====================================
   // FETCH CATEGORIES
-  // =====================================
 
   const fetchCategories = async () => {
     setLoading(true);
     setError("");
 
     try {
-      const data = await apiRequest(
-        "/organizations/categories/"
-      );
-
+      const data = await apiRequest("/organizations/categories/");
       const categoryList = getList(data);
 
-      // Show categories belonging to the selected organization
-      const organizationCategories = categoryList.filter(
-        (item) => {
-          const itemOrganizationId =
-            typeof item.organization === "object"
-              ? item.organization?.id
-              : item.organization;
+      const organizationCategories = categoryList.filter((item) => {
+        const itemOrganizationId =
+          typeof item.organization === "object"
+            ? item.organization?.id
+            : item.organization;
 
-          return (
-            String(itemOrganizationId) ===
-            String(organizationId)
-          );
-        }
-      );
+        return String(itemOrganizationId) === String(organizationId);
+      });
 
       setCategories(organizationCategories);
     } catch (err) {
@@ -77,9 +58,7 @@ function Categories() {
     }
   };
 
-  // =====================================
   // LOAD PAGE
-  // =====================================
 
   useEffect(() => {
     if (!user) {
@@ -95,9 +74,7 @@ function Categories() {
     fetchCategories();
   }, [user, organizationId, navigate]);
 
-  // =====================================
   // RESET FORM
-  // =====================================
 
   const resetForm = () => {
     setEditingId(null);
@@ -106,9 +83,7 @@ function Categories() {
     setDescription("");
   };
 
-  // =====================================
   // EDIT CATEGORY
-  // =====================================
 
   const handleEdit = (item) => {
     setEditingId(item.id);
@@ -125,9 +100,7 @@ function Categories() {
     });
   };
 
-  // =====================================
   // ADD / UPDATE CATEGORY
-  // =====================================
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -151,7 +124,6 @@ function Categories() {
       description: description.trim(),
     };
 
-    // Organization is required when creating a category
     if (editingId === null) {
       payload.organization = organizationId;
     }
@@ -160,13 +132,10 @@ function Categories() {
 
     try {
       if (editingId !== null) {
-        await apiRequest(
-          `/organizations/categories/${editingId}/`,
-          {
-            method: "PATCH",
-            body: JSON.stringify(payload),
-          }
-        );
+        await apiRequest(`/organizations/categories/${editingId}/`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
 
         setSuccess("Category updated successfully.");
       } else {
@@ -187,9 +156,7 @@ function Categories() {
     }
   };
 
-  // =====================================
-  // ACTIVATE / DEACTIVATE CATEGORY
-  // =====================================
+  // ACTIVATE / DEACTIVATE
 
   const handleStatusChange = async (item) => {
     setError("");
@@ -198,15 +165,12 @@ function Categories() {
     const updatedStatus = !item.is_active;
 
     try {
-      await apiRequest(
-        `/organizations/categories/${item.id}/`,
-        {
-          method: "PATCH",
-          body: JSON.stringify({
-            is_active: updatedStatus,
-          }),
-        }
-      );
+      await apiRequest(`/organizations/categories/${item.id}/`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          is_active: updatedStatus,
+        }),
+      });
 
       setSuccess(
         updatedStatus
@@ -216,15 +180,11 @@ function Categories() {
 
       await fetchCategories();
     } catch (err) {
-      setError(
-        err.message || "Failed to update category status."
-      );
+      setError(err.message || "Failed to update category status.");
     }
   };
 
-  // =====================================
   // FILTER CATEGORIES
-  // =====================================
 
   const filteredCategories = categories.filter((item) => {
     const matchesSearch = item.name
@@ -232,8 +192,7 @@ function Categories() {
       .includes(searchTerm.toLowerCase());
 
     const matchesType =
-      filterType === "all" ||
-      item.category_type === filterType;
+      filterType === "all" || item.category_type === filterType;
 
     const matchesStatus =
       filterStatus === "all" ||
@@ -242,6 +201,15 @@ function Categories() {
 
     return matchesSearch && matchesType && matchesStatus;
   });
+
+  const activeCount = categories.filter((item) => item.is_active).length;
+  const inactiveCount = categories.length - activeCount;
+  const revenueCount = categories.filter(
+    (item) => item.category_type === "revenue"
+  ).length;
+  const expenseCount = categories.filter(
+    (item) => item.category_type === "expense"
+  ).length;
 
   if (!user) {
     return null;
@@ -252,220 +220,287 @@ function Categories() {
       user={user}
       onLogout={() => navigate("/", { replace: true })}
     >
-      <div>
-        <h1>Categories Management</h1>
+      <div className="categories-page">
 
-        <p>
-          Manage your organization's revenue and expense categories.
-        </p>
+        {/* PAGE HEADER */}
 
-        <button
-          type="button"
-          onClick={fetchCategories}
-          disabled={loading}
-        >
-          {loading ? "Refreshing..." : "Refresh Categories"}
-        </button>
+        <div className="categories-page-header">
+          <div>
+            <span className="dashboard-eyebrow">
+              FINANCIAL MANAGEMENT
+            </span>
+            <h1>Categories Management</h1>
+            <p>
+              Manage your organization's revenue and expense categories.
+            </p>
+          </div>
 
-        <hr />
+          <button
+            type="button"
+            className="categories-refresh-btn"
+            onClick={fetchCategories}
+            disabled={loading}
+          >
+            {loading ? "Refreshing..." : "↻ Refresh"}
+          </button>
+        </div>
 
-        {/* ERROR AND SUCCESS MESSAGES */}
+        {/* ALERT MESSAGES */}
 
         {error && (
-          <p style={{ color: "red" }}>
+          <div className="categories-alert categories-alert-error">
             {error}
-          </p>
+          </div>
         )}
 
         {success && (
-          <p style={{ color: "green" }}>
+          <div className="categories-alert categories-alert-success">
             {success}
-          </p>
+          </div>
         )}
 
-        {/* ADD / EDIT CATEGORY FORM */}
+        {/* SUMMARY CARDS */}
 
-        <h2>
-          {editingId !== null
-            ? "Edit Category"
-            : "Add New Category"}
-        </h2>
-
-        <form onSubmit={handleSubmit}>
-          <div>
-            <label htmlFor="categoryName">
-              Category Name
-            </label>
-
-            <input
-              id="categoryName"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Enter category name"
-              maxLength={150}
-              required
-            />
+        <div className="categories-summary-grid">
+          <div className="categories-summary-card">
+            <span>Total Categories</span>
+            <h2>{categories.length}</h2>
+            <small>All organization categories</small>
           </div>
 
-          <div>
-            <label htmlFor="categoryType">
-              Category Type
-            </label>
-
-            <select
-              id="categoryType"
-              value={categoryType}
-              onChange={(e) => setCategoryType(e.target.value)}
-              required
-            >
-              <option value="revenue">Revenue</option>
-              <option value="expense">Expense</option>
-            </select>
+          <div className="categories-summary-card">
+            <span>Revenue Categories</span>
+            <h2>{revenueCount}</h2>
+            <small>Income classification</small>
           </div>
 
-          <div>
-            <label htmlFor="categoryDescription">
-              Description
-            </label>
-
-            <textarea
-              id="categoryDescription"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Enter category description (optional)"
-              rows="3"
-            />
+          <div className="categories-summary-card">
+            <span>Expense Categories</span>
+            <h2>{expenseCount}</h2>
+            <small>Expense classification</small>
           </div>
 
-          <br />
+          <div className="categories-summary-card">
+            <span>Active Categories</span>
+            <h2>{activeCount}</h2>
+            <small>{inactiveCount} inactive categories</small>
+          </div>
+        </div>
 
-          <button type="submit" disabled={saving}>
-            {saving
-              ? "Saving..."
-              : editingId !== null
-              ? "Update Category"
-              : "Add Category"}
-          </button>
+        {/* ADD / EDIT FORM */}
 
-          {editingId !== null && (
-            <button
-              type="button"
-              onClick={resetForm}
-            >
-              Cancel Edit
-            </button>
-          )}
-        </form>
+        <section className="categories-panel">
+          <div className="dashboard-section-heading">
+            <div>
+              <span className="dashboard-eyebrow">
+                CATEGORY DETAILS
+              </span>
+              <h2>
+                {editingId !== null ? "Edit Category" : "Add New Category"}
+              </h2>
+            </div>
 
-        <hr />
+            {editingId !== null && (
+              <button
+                type="button"
+                className="categories-cancel-btn"
+                onClick={resetForm}
+              >
+                Cancel Edit
+              </button>
+            )}
+          </div>
+
+          <form onSubmit={handleSubmit}>
+            <div className="categories-form-grid">
+              <div className="categories-form-group">
+                <label htmlFor="categoryName">Category Name</label>
+                <input
+                  id="categoryName"
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Enter category name"
+                  maxLength={150}
+                  required
+                />
+              </div>
+
+              <div className="categories-form-group">
+                <label htmlFor="categoryType">Category Type</label>
+                <select
+                  id="categoryType"
+                  value={categoryType}
+                  onChange={(e) => setCategoryType(e.target.value)}
+                  required
+                >
+                  <option value="revenue">Revenue</option>
+                  <option value="expense">Expense</option>
+                </select>
+              </div>
+
+              <div className="categories-form-group categories-description-group">
+                <label htmlFor="categoryDescription">Description</label>
+                <textarea
+                  id="categoryDescription"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Enter category description (optional)"
+                  rows="3"
+                />
+              </div>
+            </div>
+
+            <div className="categories-form-actions">
+              <button
+                type="submit"
+                className="categories-primary-btn"
+                disabled={saving}
+              >
+                {saving
+                  ? "Saving..."
+                  : editingId !== null
+                  ? "Update Category"
+                  : "Add Category"}
+              </button>
+            </div>
+          </form>
+        </section>
 
         {/* CATEGORY LIST */}
 
-        <h2>All Categories</h2>
+        <section className="categories-panel">
+          <div className="dashboard-section-heading">
+            <div>
+              <span className="dashboard-eyebrow">
+                ORGANIZATION RECORDS
+              </span>
+              <h2>All Categories</h2>
+            </div>
 
-        <div>
-          <label htmlFor="searchCategories">
-            Search Categories
-          </label>
+            <span className="categories-count">
+              {filteredCategories.length} Records
+            </span>
+          </div>
 
-          <input
-            id="searchCategories"
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search category name"
-          />
-        </div>
+          {/* SEARCH AND FILTERS */}
 
-        <div>
-          <label htmlFor="filterCategoryType">
-            Filter by Type
-          </label>
+          <div className="categories-filter-grid">
+            <div className="categories-form-group">
+              <label htmlFor="searchCategories">Search Categories</label>
+              <input
+                id="searchCategories"
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search category name..."
+              />
+            </div>
 
-          <select
-            id="filterCategoryType"
-            value={filterType}
-            onChange={(e) => setFilterType(e.target.value)}
-          >
-            <option value="all">All Types</option>
-            <option value="revenue">Revenue</option>
-            <option value="expense">Expense</option>
-          </select>
-        </div>
+            <div className="categories-form-group">
+              <label htmlFor="filterCategoryType">Filter by Type</label>
+              <select
+                id="filterCategoryType"
+                value={filterType}
+                onChange={(e) => setFilterType(e.target.value)}
+              >
+                <option value="all">All Types</option>
+                <option value="revenue">Revenue</option>
+                <option value="expense">Expense</option>
+              </select>
+            </div>
 
-        <div>
-          <label htmlFor="filterCategoryStatus">
-            Filter by Status
-          </label>
+            <div className="categories-form-group">
+              <label htmlFor="filterCategoryStatus">Filter by Status</label>
+              <select
+                id="filterCategoryStatus"
+                value={filterStatus}
+                onChange={(e) => setFilterStatus(e.target.value)}
+              >
+                <option value="all">All Statuses</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </div>
+          </div>
 
-          <select
-            id="filterCategoryStatus"
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-          >
-            <option value="all">All Statuses</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </select>
-        </div>
+          {/* TABLE */}
 
-        {loading ? (
-          <p>Loading categories...</p>
-        ) : filteredCategories.length === 0 ? (
-          <p>No categories found.</p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Name</th>
-                <th>Type</th>
-                <th>Description</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
+          {loading ? (
+            <div className="categories-empty-state">
+              Loading categories...
+            </div>
+          ) : filteredCategories.length === 0 ? (
+            <div className="categories-empty-state">
+              <h3>No categories found</h3>
+              <p>Try changing your search or filter settings.</p>
+            </div>
+          ) : (
+            <div className="categories-table-wrapper">
+              <table className="categories-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Name</th>
+                    <th>Type</th>
+                    <th>Description</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
 
-            <tbody>
-              {filteredCategories.map((item) => (
-                <tr key={item.id}>
-                  <td>{item.id}</td>
-                  <td>{item.name}</td>
-                  <td>{item.category_type}</td>
-                  <td>{item.description || "-"}</td>
-                  <td>
-                    {item.is_active ? "Active" : "Inactive"}
-                  </td>
+                <tbody>
+                  {filteredCategories.map((item) => (
+                    <tr key={item.id}>
+                      <td>{item.id}</td>
+                      <td className="categories-name-cell">{item.name}</td>
+                      <td>
+                        <span
+                          className={`category-type-badge ${item.category_type}`}
+                        >
+                          {item.category_type}
+                        </span>
+                      </td>
+                      <td>{item.description || "-"}</td>
+                      <td>
+                        <span
+                          className={`category-status-badge ${
+                            item.is_active ? "active" : "inactive"
+                          }`}
+                        >
+                          {item.is_active ? "Active" : "Inactive"}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="categories-action-buttons">
+                          <button
+                            type="button"
+                            className="categories-edit-btn"
+                            onClick={() => handleEdit(item)}
+                          >
+                            Edit
+                          </button>
 
-                  <td>
-                    <button
-                      type="button"
-                      onClick={() => handleEdit(item)}
-                    >
-                      Edit
-                    </button>
+                          <button
+                            type="button"
+                            className="categories-status-btn"
+                            onClick={() => handleStatusChange(item)}
+                          >
+                            {item.is_active ? "Deactivate" : "Activate"}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
 
-                    <button
-                      type="button"
-                      onClick={() => handleStatusChange(item)}
-                    >
-                      {item.is_active
-                        ? "Deactivate"
-                        : "Activate"}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-
-        <hr />
-
-        <p>
-          Total Categories: {filteredCategories.length}
-        </p>
+        <footer className="dashboard-footer">
+          Auron CFO Copilot · Categories Management
+        </footer>
       </div>
     </MainLayout>
   );

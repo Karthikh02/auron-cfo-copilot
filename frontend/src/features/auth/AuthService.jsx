@@ -1,3 +1,4 @@
+
 const API_URL = "http://localhost:8000/api";
 
 // Get CSRF token from Django cookie
@@ -13,10 +14,17 @@ const getCSRFToken = () => {
 export const apiRequest = async (endpoint, options = {}) => {
   const method = options.method || "GET";
 
+  const isFormData = options.body instanceof FormData;
+
   const headers = {
-    "Content-Type": "application/json",
+    ...(isFormData ? {} : { "Content-Type": "application/json" }),
     ...options.headers,
   };
+
+  // Let the browser set the multipart boundary for FormData
+  if (isFormData) {
+    delete headers["Content-Type"];
+  }
 
   // Add CSRF token for modifying requests
   if (!["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase())) {
@@ -72,4 +80,3 @@ export const registerUser = async (userData) => {
     body: JSON.stringify(userData),
   });
 };
-

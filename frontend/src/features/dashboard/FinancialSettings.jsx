@@ -9,73 +9,51 @@ function FinancialSettings() {
   const navigate = useNavigate();
   const user = location.state?.user;
 
-  // ==========================================
   // FINANCIAL ACCOUNT STATES
-  // ==========================================
-
   const [accounts, setAccounts] = useState([]);
   const [openingBalances, setOpeningBalances] = useState([]);
-
   const [financialAccount, setFinancialAccount] = useState("");
   const [openingAmount, setOpeningAmount] = useState("");
   const [openingDate, setOpeningDate] = useState(
     new Date().toISOString().split("T")[0]
   );
   const [currency, setCurrency] = useState("");
-
   const [editingId, setEditingId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  // ==========================================
   // CATEGORY STATES
-  // ==========================================
-
   const [categories, setCategories] = useState([]);
   const [categoryName, setCategoryName] = useState("");
   const [categoryType, setCategoryType] = useState("revenue");
   const [categoryDescription, setCategoryDescription] = useState("");
   const [categoryActive, setCategoryActive] = useState(true);
-
   const [categoryEditingId, setCategoryEditingId] = useState(null);
   const [categoryLoading, setCategoryLoading] = useState(false);
   const [categorySaving, setCategorySaving] = useState(false);
-
   const [categoryError, setCategoryError] = useState("");
   const [categorySuccess, setCategorySuccess] = useState("");
 
-  // ==========================================
   // DEPARTMENT STATES
-  // ==========================================
-
   const [departments, setDepartments] = useState([]);
   const [departmentName, setDepartmentName] = useState("");
   const [departmentDescription, setDepartmentDescription] = useState("");
-
   const [departmentEditingId, setDepartmentEditingId] = useState(null);
   const [departmentLoading, setDepartmentLoading] = useState(false);
   const [departmentSaving, setDepartmentSaving] = useState(false);
-
   const [departmentError, setDepartmentError] = useState("");
   const [departmentSuccess, setDepartmentSuccess] = useState("");
 
-  // ==========================================
-  // REDIRECT IF USER IS NOT LOGGED IN
-  // ==========================================
-
+  // REDIRECT IF NOT LOGGED IN
   useEffect(() => {
     if (!user) {
       navigate("/", { replace: true });
     }
   }, [user, navigate]);
 
-  // ==========================================
   // FETCH FINANCIAL DATA
-  // ==========================================
-
   const fetchFinancialData = async () => {
     setLoading(true);
     setError("");
@@ -89,15 +67,15 @@ function FinancialSettings() {
 
       const cashAccounts = Array.isArray(cashData)
         ? cashData
-        : cashData.results || [];
+        : cashData?.results || [];
 
       const bankAccounts = Array.isArray(bankData)
         ? bankData
-        : bankData.results || [];
+        : bankData?.results || [];
 
       const balances = Array.isArray(balanceData)
         ? balanceData
-        : balanceData.results || [];
+        : balanceData?.results || [];
 
       setAccounts([...cashAccounts, ...bankAccounts]);
       setOpeningBalances(balances);
@@ -108,56 +86,41 @@ function FinancialSettings() {
     }
   };
 
-  // ==========================================
   // FETCH CATEGORIES
-  // ==========================================
-
   const fetchCategories = async () => {
     setCategoryLoading(true);
     setCategoryError("");
 
     try {
       const data = await apiRequest("/organizations/categories/");
-
       setCategories(
-        Array.isArray(data) ? data : data.results || []
+        Array.isArray(data) ? data : data?.results || []
       );
     } catch (err) {
-      setCategoryError(
-        err.message || "Failed to load categories."
-      );
+      setCategoryError(err.message || "Failed to load categories.");
     } finally {
       setCategoryLoading(false);
     }
   };
 
-  // ==========================================
   // FETCH DEPARTMENTS
-  // ==========================================
-
   const fetchDepartments = async () => {
     setDepartmentLoading(true);
     setDepartmentError("");
 
     try {
       const data = await apiRequest("/organizations/departments/");
-
       setDepartments(
-        Array.isArray(data) ? data : data.results || []
+        Array.isArray(data) ? data : data?.results || []
       );
     } catch (err) {
-      setDepartmentError(
-        err.message || "Failed to load departments."
-      );
+      setDepartmentError(err.message || "Failed to load departments.");
     } finally {
       setDepartmentLoading(false);
     }
   };
 
-  // ==========================================
-  // LOAD DATA WHEN PAGE OPENS
-  // ==========================================
-
+  // LOAD PAGE DATA
   useEffect(() => {
     if (user) {
       fetchFinancialData();
@@ -166,10 +129,7 @@ function FinancialSettings() {
     }
   }, [user]);
 
-  // ==========================================
   // OPENING BALANCE FUNCTIONS
-  // ==========================================
-
   const handleAccountChange = (accountId) => {
     setFinancialAccount(accountId);
 
@@ -196,14 +156,12 @@ function FinancialSettings() {
     setOpeningAmount(balance.opening_amount);
     setOpeningDate(balance.opening_date);
     setCurrency(balance.currency);
-
     setError("");
     setSuccess("");
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-
     setError("");
     setSuccess("");
 
@@ -230,14 +188,12 @@ function FinancialSettings() {
             body: JSON.stringify(payload),
           }
         );
-
         setSuccess("Opening balance updated successfully.");
       } else {
         await apiRequest("/organizations/opening-balances/", {
           method: "POST",
           body: JSON.stringify(payload),
         });
-
         setSuccess("Opening balance created successfully.");
       }
 
@@ -250,10 +206,7 @@ function FinancialSettings() {
     }
   };
 
-  // ==========================================
   // CATEGORY FUNCTIONS
-  // ==========================================
-
   const resetCategoryForm = () => {
     setCategoryName("");
     setCategoryType("revenue");
@@ -270,14 +223,12 @@ function FinancialSettings() {
     setCategoryType(category.category_type);
     setCategoryDescription(category.description || "");
     setCategoryActive(category.is_active);
-
     setCategoryError("");
     setCategorySuccess("");
   };
 
   const handleCategorySubmit = async (e) => {
     e.preventDefault();
-
     setCategoryError("");
     setCategorySuccess("");
 
@@ -294,9 +245,7 @@ function FinancialSettings() {
         : firstAccount?.organization;
 
     if (categoryEditingId === null && !organizationId) {
-      setCategoryError(
-        "Organization information is not available."
-      );
+      setCategoryError("Organization information is not available.");
       return;
     }
 
@@ -322,32 +271,25 @@ function FinancialSettings() {
             body: JSON.stringify(payload),
           }
         );
-
         setCategorySuccess("Category updated successfully.");
       } else {
         await apiRequest("/organizations/categories/", {
           method: "POST",
           body: JSON.stringify(payload),
         });
-
         setCategorySuccess("Category created successfully.");
       }
 
       resetCategoryForm();
       await fetchCategories();
     } catch (err) {
-      setCategoryError(
-        err.message || "Failed to save category."
-      );
+      setCategoryError(err.message || "Failed to save category.");
     } finally {
       setCategorySaving(false);
     }
   };
 
-  // ==========================================
   // DEPARTMENT FUNCTIONS
-  // ==========================================
-
   const resetDepartmentForm = () => {
     setDepartmentName("");
     setDepartmentDescription("");
@@ -360,14 +302,12 @@ function FinancialSettings() {
     setDepartmentEditingId(department.id);
     setDepartmentName(department.name);
     setDepartmentDescription(department.description || "");
-
     setDepartmentError("");
     setDepartmentSuccess("");
   };
 
   const handleDepartmentSubmit = async (e) => {
     e.preventDefault();
-
     setDepartmentError("");
     setDepartmentSuccess("");
 
@@ -384,9 +324,7 @@ function FinancialSettings() {
         : firstAccount?.organization;
 
     if (departmentEditingId === null && !organizationId) {
-      setDepartmentError(
-        "Organization information is not available."
-      );
+      setDepartmentError("Organization information is not available.");
       return;
     }
 
@@ -410,23 +348,19 @@ function FinancialSettings() {
             body: JSON.stringify(payload),
           }
         );
-
         setDepartmentSuccess("Department updated successfully.");
       } else {
         await apiRequest("/organizations/departments/", {
           method: "POST",
           body: JSON.stringify(payload),
         });
-
         setDepartmentSuccess("Department created successfully.");
       }
 
       resetDepartmentForm();
       await fetchDepartments();
     } catch (err) {
-      setDepartmentError(
-        err.message || "Failed to save department."
-      );
+      setDepartmentError(err.message || "Failed to save department.");
     } finally {
       setDepartmentSaving(false);
     }
@@ -447,21 +381,12 @@ function FinancialSettings() {
         }
       );
 
-      setDepartmentSuccess(
-        "Department status updated successfully."
-      );
-
+      setDepartmentSuccess("Department status updated successfully.");
       await fetchDepartments();
     } catch (err) {
-      setDepartmentError(
-        err.message || "Failed to update department status."
-      );
+      setDepartmentError(err.message || "Failed to update department status.");
     }
   };
-
-  // ==========================================
-  // RETURN UI
-  // ==========================================
 
   if (!user) return null;
 
@@ -470,535 +395,562 @@ function FinancialSettings() {
       user={user}
       onLogout={() => navigate("/", { replace: true })}
     >
-      <h1>Financial Settings</h1>
+      <div className="financial-settings-page">
 
-      {/* ======================================
-          OPENING BALANCES
-      ====================================== */}
+        {/* PAGE HEADER */}
 
-      <section>
-        <h2>Opening Balances</h2>
+        <div className="financial-page-header">
+          <div>
+            <span className="dashboard-eyebrow">CONFIGURATION</span>
+            <h1>Financial Settings</h1>
+            <p>
+              Manage your organization's financial accounts and settings.
+            </p>
+          </div>
 
-        <p>
-          Configure the opening balance for your cash and bank accounts.
-        </p>
+          <button
+            type="button"
+            className="financial-refresh-btn"
+            onClick={() => {
+              fetchFinancialData();
+              fetchCategories();
+              fetchDepartments();
+            }}
+            disabled={loading || categoryLoading || departmentLoading}
+          >
+            ↻ Refresh Data
+          </button>
+        </div>
 
-        {error && (
-          <p><strong>Error:</strong> {error}</p>
-        )}
+        {/* SUMMARY CARDS */}
 
-        {success && (
-          <p><strong>Success:</strong> {success}</p>
-        )}
+        <div className="financial-summary-grid">
+          <div className="financial-summary-card">
+            <span>Financial Accounts</span>
+            <h2>{accounts.length}</h2>
+            <small>Bank and cash accounts</small>
+          </div>
 
-        {loading ? (
-          <p>Loading financial data...</p>
-        ) : (
-          <>
-            <form onSubmit={handleSubmit}>
-              <div>
-                <label htmlFor="financialAccount">
-                  Financial Account
-                </label>
+          <div className="financial-summary-card">
+            <span>Opening Balances</span>
+            <h2>{openingBalances.length}</h2>
+            <small>Configured balances</small>
+          </div>
 
-                <select
-                  id="financialAccount"
-                  value={financialAccount}
-                  onChange={(e) =>
-                    handleAccountChange(e.target.value)
-                  }
-                  required
-                >
-                  <option value="">Select Account</option>
+          <div className="financial-summary-card">
+            <span>Categories</span>
+            <h2>{categories.length}</h2>
+            <small>Revenue and expense categories</small>
+          </div>
 
-                  {accounts.map((account) => (
-                    <option
-                      key={account.id}
-                      value={account.id}
+          <div className="financial-summary-card">
+            <span>Departments</span>
+            <h2>{departments.length}</h2>
+            <small>Organization departments</small>
+          </div>
+        </div>
+
+        {/* OPENING BALANCES */}
+
+        <section className="financial-panel">
+          <div className="financial-section-heading">
+            <div>
+              <span className="dashboard-eyebrow">ACCOUNT CONFIGURATION</span>
+              <h2>Opening Balances</h2>
+              <p>Configure opening balances for your financial accounts.</p>
+            </div>
+          </div>
+
+          {error && <div className="financial-alert error">{error}</div>}
+          {success && <div className="financial-alert success">{success}</div>}
+
+          {loading ? (
+            <p className="financial-state">Loading financial data...</p>
+          ) : (
+            <>
+              <form className="financial-form-grid" onSubmit={handleSubmit}>
+                <div className="financial-field">
+                  <label htmlFor="financialAccount">Financial Account</label>
+                  <select
+                    id="financialAccount"
+                    value={financialAccount}
+                    onChange={(e) => handleAccountChange(e.target.value)}
+                    required
+                  >
+                    <option value="">Select Account</option>
+                    {accounts.map((account) => (
+                      <option key={account.id} value={account.id}>
+                        {account.account_name} ({account.account_type})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="financial-field">
+                  <label htmlFor="openingAmount">Opening Amount</label>
+                  <input
+                    id="openingAmount"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={openingAmount}
+                    onChange={(e) => setOpeningAmount(e.target.value)}
+                    placeholder="Enter opening amount"
+                    required
+                  />
+                </div>
+
+                <div className="financial-field">
+                  <label htmlFor="openingDate">Opening Date</label>
+                  <input
+                    id="openingDate"
+                    type="date"
+                    value={openingDate}
+                    onChange={(e) => setOpeningDate(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="financial-field">
+                  <label htmlFor="currency">Currency</label>
+                  <input id="currency" type="text" value={currency} readOnly />
+                </div>
+
+                <div className="financial-form-actions">
+                  <button type="submit" disabled={saving}>
+                    {saving
+                      ? "Saving..."
+                      : editingId !== null
+                      ? "Update Opening Balance"
+                      : "Add Opening Balance"}
+                  </button>
+
+                  {editingId !== null && (
+                    <button
+                      type="button"
+                      className="financial-cancel-btn"
+                      onClick={resetForm}
                     >
-                      {account.account_name} ({account.account_type})
-                    </option>
-                  ))}
-                </select>
+                      Cancel
+                    </button>
+                  )}
+                </div>
+              </form>
+
+              <div className="financial-subsection-heading">
+                <h3>Existing Opening Balances</h3>
+                <span>{openingBalances.length} Records</span>
               </div>
 
-              <div>
-                <label htmlFor="openingAmount">
-                  Opening Amount
-                </label>
+              <div className="financial-table-wrapper">
+                <table className="financial-table">
+                  <thead>
+                    <tr>
+                      <th>Account</th>
+                      <th>Opening Amount</th>
+                      <th>Currency</th>
+                      <th>Opening Date</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {openingBalances.length > 0 ? (
+                      openingBalances.map((balance) => {
+                        const account = accounts.find(
+                          (item) =>
+                            String(item.id) ===
+                            String(balance.financial_account)
+                        );
 
+                        return (
+                          <tr key={balance.id}>
+                            <td>
+                              {account
+                                ? account.account_name
+                                : `Account #${balance.financial_account}`}
+                            </td>
+                            <td>{balance.opening_amount}</td>
+                            <td>{balance.currency}</td>
+                            <td>{balance.opening_date}</td>
+                            <td>
+                              <button
+                                type="button"
+                                className="financial-table-btn"
+                                onClick={() => handleEdit(balance)}
+                              >
+                                Edit
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    ) : (
+                      <tr>
+                        <td colSpan="5" className="financial-empty">
+                          No opening balances found.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </section>
+
+        {/* BANK AND CASH ACCOUNTS */}
+
+<section className="financial-panel">
+  <div className="financial-section-heading">
+    <div>
+      <span className="dashboard-eyebrow">FINANCIAL ACCOUNTS</span>
+      <h2>Bank and Cash Accounts</h2>
+      <p>Your organization's available financial accounts.</p>
+    </div>
+    <span className="financial-count">{accounts.length} Accounts</span>
+  </div>
+
+  {accounts.length === 0 ? (
+    <p className="financial-state">No accounts available.</p>
+  ) : (
+    <div className="financial-account-grid">
+      {accounts.map((account) => (
+        <div className="financial-account-card" key={account.id}>
+          <div className="financial-account-icon">
+            {String(account.account_type || "").toLowerCase().includes("cash")
+              ? "C"
+              : "B"}
+          </div>
+
+          <div>
+            <h3>{account.account_name}</h3>
+            <p>{account.account_type}</p>
+            <span>{account.currency}</span>
+            <small>Account ID: {account.id}</small>
+          </div>
+        </div>
+      ))}
+    </div>
+  )}
+</section>
+
+        {/* CATEGORIES */}
+
+        <section className="financial-panel">
+          <div className="financial-section-heading">
+            <div>
+              <span className="dashboard-eyebrow">TRANSACTION CONFIGURATION</span>
+              <h2>Revenue and Expense Categories</h2>
+              <p>Create and manage transaction categories.</p>
+            </div>
+            <span className="financial-count">{categories.length} Categories</span>
+          </div>
+
+          {categoryError && (
+            <div className="financial-alert error">{categoryError}</div>
+          )}
+          {categorySuccess && (
+            <div className="financial-alert success">{categorySuccess}</div>
+          )}
+
+          <h3 className="financial-form-title">
+            {categoryEditingId !== null ? "Edit Category" : "Add New Category"}
+          </h3>
+
+          <form className="financial-form-grid" onSubmit={handleCategorySubmit}>
+            <div className="financial-field">
+              <label htmlFor="categoryName">Category Name</label>
+              <input
+                id="categoryName"
+                type="text"
+                value={categoryName}
+                onChange={(e) => setCategoryName(e.target.value)}
+                placeholder="Example: Sales, Rent, Salary"
+                required
+              />
+            </div>
+
+            <div className="financial-field">
+              <label htmlFor="categoryType">Category Type</label>
+              <select
+                id="categoryType"
+                value={categoryType}
+                onChange={(e) => setCategoryType(e.target.value)}
+                required
+              >
+                <option value="revenue">Revenue</option>
+                <option value="expense">Expense</option>
+              </select>
+            </div>
+
+            <div className="financial-field financial-field-wide">
+              <label htmlFor="categoryDescription">Description</label>
+              <textarea
+                id="categoryDescription"
+                value={categoryDescription}
+                onChange={(e) => setCategoryDescription(e.target.value)}
+                placeholder="Enter category description"
+                rows="3"
+              />
+            </div>
+
+            <div className="financial-checkbox-field">
+              <label>
                 <input
-                  id="openingAmount"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={openingAmount}
-                  onChange={(e) =>
-                    setOpeningAmount(e.target.value)
-                  }
-                  placeholder="Enter opening amount"
-                  required
+                  type="checkbox"
+                  checked={categoryActive}
+                  onChange={(e) => setCategoryActive(e.target.checked)}
                 />
-              </div>
+                Active Category
+              </label>
+            </div>
 
-              <div>
-                <label htmlFor="openingDate">
-                  Opening Date
-                </label>
-
-                <input
-                  id="openingDate"
-                  type="date"
-                  value={openingDate}
-                  onChange={(e) =>
-                    setOpeningDate(e.target.value)
-                  }
-                  required
-                />
-              </div>
-
-              <div>
-                <label htmlFor="currency">Currency</label>
-
-                <input
-                  id="currency"
-                  type="text"
-                  value={currency}
-                  readOnly
-                />
-              </div>
-
-              <button type="submit" disabled={saving}>
-                {saving
+            <div className="financial-form-actions">
+              <button type="submit" disabled={categorySaving}>
+                {categorySaving
                   ? "Saving..."
-                  : editingId !== null
-                  ? "Update Opening Balance"
-                  : "Add Opening Balance"}
+                  : categoryEditingId !== null
+                  ? "Update Category"
+                  : "Add Category"}
               </button>
 
-              {editingId !== null && (
+              {categoryEditingId !== null && (
                 <button
                   type="button"
-                  onClick={resetForm}
+                  className="financial-cancel-btn"
+                  onClick={resetCategoryForm}
                 >
-                  Cancel Edit
+                  Cancel
                 </button>
               )}
-            </form>
+            </div>
+          </form>
 
-            <h3>Existing Opening Balances</h3>
+          <div className="financial-subsection-heading">
+            <h3>Existing Categories</h3>
+          </div>
 
-            {openingBalances.length === 0 ? (
-              <p>No opening balances found.</p>
-            ) : (
-              <table>
+          {categoryLoading ? (
+            <p className="financial-state">Loading categories...</p>
+          ) : (
+            <div className="financial-table-wrapper">
+              <table className="financial-table">
                 <thead>
                   <tr>
-                    <th>Account</th>
-                    <th>Opening Amount</th>
-                    <th>Currency</th>
-                    <th>Opening Date</th>
+                    <th>Name</th>
+                    <th>Type</th>
+                    <th>Description</th>
+                    <th>Status</th>
                     <th>Action</th>
                   </tr>
                 </thead>
-
                 <tbody>
-                  {openingBalances.map((balance) => {
-                    const account = accounts.find(
-                      (item) =>
-                        String(item.id) ===
-                        String(balance.financial_account)
-                    );
-
-                    return (
-                      <tr key={balance.id}>
+                  {categories.length > 0 ? (
+                    categories.map((category) => (
+                      <tr key={category.id}>
+                        <td>{category.name}</td>
+                        <td>{category.category_type === "revenue" ? "Revenue" : "Expense"}</td>
+                        <td>{category.description || "-"}</td>
                         <td>
-                          {account
-                            ? account.account_name
-                            : `Account #${balance.financial_account}`}
+                          <span className={`financial-status ${category.is_active ? "active" : "inactive"}`}>
+                            {category.is_active ? "Active" : "Inactive"}
+                          </span>
                         </td>
-
-                        <td>{balance.opening_amount}</td>
-                        <td>{balance.currency}</td>
-                        <td>{balance.opening_date}</td>
-
                         <td>
                           <button
                             type="button"
-                            onClick={() => handleEdit(balance)}
+                            className="financial-table-btn"
+                            onClick={() => handleCategoryEdit(category)}
                           >
                             Edit
                           </button>
                         </td>
                       </tr>
-                    );
-                  })}
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan="5" className="financial-empty">
+                        No categories found.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
-            )}
-          </>
-        )}
-      </section>
+            </div>
+          )}
+        </section>
 
-      <hr />
+        {/* DEPARTMENTS */}
 
-      {/* ======================================
-          BANK AND CASH ACCOUNTS
-      ====================================== */}
-
-      <section>
-        <h2>Bank and Cash Accounts</h2>
-
-        <p>
-          Manage your organization's bank and cash accounts.
-        </p>
-
-        {accounts.length === 0 ? (
-          <p>No accounts available.</p>
-        ) : (
-          <ul>
-            {accounts.map((account) => (
-              <li key={account.id}>
-                {account.account_name} - {account.account_type} -{" "}
-                {account.currency}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <hr />
-
-      {/* ======================================
-          REVENUE AND EXPENSE CATEGORIES
-      ====================================== */}
-
-      <section>
-        <h2>Revenue and Expense Categories</h2>
-
-        <p>
-          Create and manage your organization's transaction categories.
-        </p>
-
-        {categoryError && (
-          <p><strong>Error:</strong> {categoryError}</p>
-        )}
-
-        {categorySuccess && (
-          <p><strong>Success:</strong> {categorySuccess}</p>
-        )}
-
-        <h3>
-          {categoryEditingId !== null
-            ? "Edit Category"
-            : "Add New Category"}
-        </h3>
-
-        <form onSubmit={handleCategorySubmit}>
-          <div>
-            <label htmlFor="categoryName">
-              Category Name
-            </label>
-
-            <input
-              id="categoryName"
-              type="text"
-              value={categoryName}
-              onChange={(e) =>
-                setCategoryName(e.target.value)
-              }
-              placeholder="Example: Sales, Rent, Salary"
-              required
-            />
+        <section className="financial-panel">
+          <div className="financial-section-heading">
+            <div>
+              <span className="dashboard-eyebrow">ORGANIZATION STRUCTURE</span>
+              <h2>Department Management</h2>
+              <p>Create and manage your organization's departments.</p>
+            </div>
+            <span className="financial-count">{departments.length} Departments</span>
           </div>
 
-          <div>
-            <label htmlFor="categoryType">
-              Category Type
-            </label>
+          {departmentError && (
+            <div className="financial-alert error">{departmentError}</div>
+          )}
+          {departmentSuccess && (
+            <div className="financial-alert success">{departmentSuccess}</div>
+          )}
 
-            <select
-              id="categoryType"
-              value={categoryType}
-              onChange={(e) =>
-                setCategoryType(e.target.value)
-              }
-              required
-            >
-              <option value="revenue">Revenue</option>
-              <option value="expense">Expense</option>
-            </select>
-          </div>
+          <h3 className="financial-form-title">
+            {departmentEditingId !== null ? "Edit Department" : "Add New Department"}
+          </h3>
 
-          <div>
-            <label htmlFor="categoryDescription">
-              Description
-            </label>
-
-            <textarea
-              id="categoryDescription"
-              value={categoryDescription}
-              onChange={(e) =>
-                setCategoryDescription(e.target.value)
-              }
-              placeholder="Enter category description"
-            />
-          </div>
-
-          <div>
-            <label>
+          <form className="financial-form-grid" onSubmit={handleDepartmentSubmit}>
+            <div className="financial-field">
+              <label htmlFor="departmentName">Department Name</label>
               <input
-                type="checkbox"
-                checked={categoryActive}
-                onChange={(e) =>
-                  setCategoryActive(e.target.checked)
-                }
+                id="departmentName"
+                type="text"
+                value={departmentName}
+                onChange={(e) => setDepartmentName(e.target.value)}
+                placeholder="Example: Finance, HR, Sales"
+                required
               />
-              Active Category
-            </label>
+            </div>
+
+            <div className="financial-field financial-field-wide">
+              <label htmlFor="departmentDescription">Description</label>
+              <textarea
+                id="departmentDescription"
+                value={departmentDescription}
+                onChange={(e) => setDepartmentDescription(e.target.value)}
+                placeholder="Enter department description"
+                rows="3"
+              />
+            </div>
+
+            <div className="financial-form-actions">
+              <button type="submit" disabled={departmentSaving}>
+                {departmentSaving
+                  ? "Saving..."
+                  : departmentEditingId !== null
+                  ? "Update Department"
+                  : "Add Department"}
+              </button>
+
+              {departmentEditingId !== null && (
+                <button
+                  type="button"
+                  className="financial-cancel-btn"
+                  onClick={resetDepartmentForm}
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+          </form>
+
+          <div className="financial-subsection-heading">
+            <h3>Existing Departments</h3>
           </div>
 
-          <button type="submit" disabled={categorySaving}>
-            {categorySaving
-              ? "Saving..."
-              : categoryEditingId !== null
-              ? "Update Category"
-              : "Add Category"}
-          </button>
-
-          {categoryEditingId !== null && (
-            <button
-              type="button"
-              onClick={resetCategoryForm}
-            >
-              Cancel Edit
-            </button>
+          {departmentLoading ? (
+            <p className="financial-state">Loading departments...</p>
+          ) : (
+            <div className="financial-table-wrapper">
+              <table className="financial-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Description</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {departments.length > 0 ? (
+                    departments.map((department) => (
+                      <tr key={department.id}>
+                        <td>{department.name}</td>
+                        <td>{department.description || "-"}</td>
+                        <td>
+                          <span className={`financial-status ${department.is_active ? "active" : "inactive"}`}>
+                            {department.is_active ? "Active" : "Inactive"}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="financial-table-actions">
+                            <button
+                              type="button"
+                              className="financial-table-btn"
+                              onClick={() => handleDepartmentEdit(department)}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="financial-table-btn secondary"
+                              onClick={() => handleDepartmentStatus(department)}
+                            >
+                              {department.is_active ? "Deactivate" : "Activate"}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan="4" className="financial-empty">
+                        No departments found.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           )}
-        </form>
+        </section>
 
-        <h3>Existing Categories</h3>
+        {/* PLACEHOLDER SETTINGS */}
 
-        {categoryLoading ? (
-          <p>Loading categories...</p>
-        ) : categories.length === 0 ? (
-          <p>No categories found.</p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Type</th>
-                <th>Description</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {categories.map((category) => (
-                <tr key={category.id}>
-                  <td>{category.name}</td>
-
-                  <td>
-                    {category.category_type === "revenue"
-                      ? "Revenue"
-                      : "Expense"}
-                  </td>
-
-                  <td>{category.description || "-"}</td>
-
-                  <td>
-                    {category.is_active ? "Active" : "Inactive"}
-                  </td>
-
-                  <td>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleCategoryEdit(category)
-                      }
-                    >
-                      Edit
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
-
-      <hr />
-
-      {/* ======================================
-          DEPARTMENT MANAGEMENT
-      ====================================== */}
-
-      <section>
-        <h2>Department Management</h2>
-
-        <p>
-          Create and manage departments within your organization.
-        </p>
-
-        {departmentError && (
-          <p><strong>Error:</strong> {departmentError}</p>
-        )}
-
-        {departmentSuccess && (
-          <p><strong>Success:</strong> {departmentSuccess}</p>
-        )}
-
-        <h3>
-          {departmentEditingId !== null
-            ? "Edit Department"
-            : "Add New Department"}
-        </h3>
-
-        <form onSubmit={handleDepartmentSubmit}>
-          <div>
-            <label htmlFor="departmentName">
-              Department Name
-            </label>
-
-            <input
-              id="departmentName"
-              type="text"
-              value={departmentName}
-              onChange={(e) =>
-                setDepartmentName(e.target.value)
-              }
-              placeholder="Example: Finance, HR, Sales"
-              required
-            />
+        <section className="financial-panel">
+          <div className="financial-section-heading">
+            <div>
+              <span className="dashboard-eyebrow">ADDITIONAL SETTINGS</span>
+              <h2>Other Financial Preferences</h2>
+              <p>These settings are informational placeholders for now.</p>
+            </div>
           </div>
 
-          <div>
-            <label htmlFor="departmentDescription">
-              Description
-            </label>
+          <div className="financial-placeholder-grid">
+            <div className="financial-placeholder-card">
+              <h3>Payroll Frequency</h3>
+              <p>Configure how frequently employees are paid.</p>
+              <span>Not configured</span>
+            </div>
 
-            <textarea
-              id="departmentDescription"
-              value={departmentDescription}
-              onChange={(e) =>
-                setDepartmentDescription(e.target.value)
-              }
-              placeholder="Enter department description"
-            />
+            <div className="financial-placeholder-card">
+              <h3>Payment Terms</h3>
+              <p>Configure customer and supplier payment terms.</p>
+              <span>Not configured</span>
+            </div>
+
+            <div className="financial-placeholder-card">
+              <h3>Budget Periods</h3>
+              <p>Configure your organization's budget periods.</p>
+              <span>Not configured</span>
+            </div>
+
+            <div className="financial-placeholder-card">
+              <h3>Reporting Preferences</h3>
+              <p>Configure financial reporting preferences.</p>
+              <span>Not configured</span>
+            </div>
           </div>
+        </section>
 
-          <button
-            type="submit"
-            disabled={departmentSaving}
-          >
-            {departmentSaving
-              ? "Saving..."
-              : departmentEditingId !== null
-              ? "Update Department"
-              : "Add Department"}
-          </button>
-
-          {departmentEditingId !== null && (
-            <button
-              type="button"
-              onClick={resetDepartmentForm}
-            >
-              Cancel Edit
-            </button>
-          )}
-        </form>
-
-        <h3>Existing Departments</h3>
-
-        {departmentLoading ? (
-          <p>Loading departments...</p>
-        ) : departments.length === 0 ? (
-          <p>No departments found.</p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Description</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {departments.map((department) => (
-                <tr key={department.id}>
-                  <td>{department.name}</td>
-
-                  <td>{department.description || "-"}</td>
-
-                  <td>
-                    {department.is_active ? "Active" : "Inactive"}
-                  </td>
-
-                  <td>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleDepartmentEdit(department)
-                      }
-                    >
-                      Edit
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleDepartmentStatus(department)
-                      }
-                    >
-                      {department.is_active
-                        ? "Deactivate"
-                        : "Activate"}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
-
-      <hr />
-
-      {/* ======================================
-          REMAINING FINANCIAL SETTINGS
-      ====================================== */}
-
-      <section>
-        <h2>Payroll Frequency</h2>
-        <p>
-          Configure how frequently employees are paid.
-        </p>
-      </section>
-
-      <section>
-        <h2>Payment Terms</h2>
-        <p>
-          Configure customer and supplier payment terms.
-        </p>
-      </section>
-
-      <section>
-        <h2>Budget Periods</h2>
-        <p>
-          Configure your organization's budget periods.
-        </p>
-      </section>
-
-      <section>
-        <h2>Reporting Preferences</h2>
-        <p>
-          Configure financial reporting preferences.
-        </p>
-      </section>
-
+        <footer className="dashboard-footer">
+          Auron CFO Copilot · Financial Settings
+        </footer>
+      </div>
     </MainLayout>
   );
 }

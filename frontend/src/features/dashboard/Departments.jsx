@@ -9,8 +9,7 @@ function Departments() {
   const navigate = useNavigate();
 
   const user = location.state?.user;
-  const organizationId =
-    user?.organizations?.[0]?.organization_id;
+  const organizationId = user?.organizations?.[0]?.organization_id;
 
   const [departments, setDepartments] = useState([]);
 
@@ -27,10 +26,11 @@ function Departments() {
   const [success, setSuccess] = useState("");
 
   const getList = (data) => {
-    return Array.isArray(data) ? data : data.results || [];
+    return Array.isArray(data) ? data : data?.results || [];
   };
 
   // FETCH DEPARTMENTS
+
   const fetchDepartments = async () => {
     if (!organizationId) {
       setError("Organization information is not available.");
@@ -41,25 +41,17 @@ function Departments() {
     setError("");
 
     try {
-      const data = await apiRequest(
-        "/organizations/departments/"
-      );
-
+      const data = await apiRequest("/organizations/departments/");
       const departmentList = getList(data);
 
-      const organizationDepartments = departmentList.filter(
-        (item) => {
-          const itemOrganizationId =
-            typeof item.organization === "object"
-              ? item.organization?.id
-              : item.organization;
+      const organizationDepartments = departmentList.filter((item) => {
+        const itemOrganizationId =
+          typeof item.organization === "object"
+            ? item.organization?.id
+            : item.organization;
 
-          return (
-            String(itemOrganizationId) ===
-            String(organizationId)
-          );
-        }
-      );
+        return String(itemOrganizationId) === String(organizationId);
+      });
 
       setDepartments(organizationDepartments);
     } catch (err) {
@@ -68,6 +60,8 @@ function Departments() {
       setLoading(false);
     }
   };
+
+  // LOAD PAGE
 
   useEffect(() => {
     if (!user) {
@@ -79,6 +73,7 @@ function Departments() {
   }, [user, organizationId, navigate]);
 
   // RESET FORM
+
   const resetForm = () => {
     setEditingId(null);
     setName("");
@@ -86,6 +81,7 @@ function Departments() {
   };
 
   // EDIT DEPARTMENT
+
   const handleEdit = (item) => {
     setEditingId(item.id);
     setName(item.name || "");
@@ -101,6 +97,7 @@ function Departments() {
   };
 
   // CREATE / UPDATE DEPARTMENT
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -129,13 +126,10 @@ function Departments() {
       if (editingId !== null) {
         delete payload.organization;
 
-        await apiRequest(
-          `/organizations/departments/${editingId}/`,
-          {
-            method: "PATCH",
-            body: JSON.stringify(payload),
-          }
-        );
+        await apiRequest(`/organizations/departments/${editingId}/`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
 
         setSuccess("Department updated successfully.");
       } else {
@@ -156,21 +150,19 @@ function Departments() {
     }
   };
 
-  // ACTIVATE / DEACTIVATE DEPARTMENT
+  // ACTIVATE / DEACTIVATE
+
   const handleStatusChange = async (item) => {
     setError("");
     setSuccess("");
 
     try {
-      await apiRequest(
-        `/organizations/departments/${item.id}/`,
-        {
-          method: "PATCH",
-          body: JSON.stringify({
-            is_active: !item.is_active,
-          }),
-        }
-      );
+      await apiRequest(`/organizations/departments/${item.id}/`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          is_active: !item.is_active,
+        }),
+      });
 
       setSuccess(
         item.is_active
@@ -185,14 +177,11 @@ function Departments() {
   };
 
   // SEARCH AND FILTER
+
   const filteredDepartments = departments.filter((item) => {
     const matchesSearch =
-      item.name?.toLowerCase().includes(
-        searchTerm.toLowerCase()
-      ) ||
-      item.description?.toLowerCase().includes(
-        searchTerm.toLowerCase()
-      );
+      item.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      item.description?.toLowerCase().includes(searchTerm.toLowerCase());
 
     const matchesStatus =
       filterStatus === "all" ||
@@ -201,6 +190,9 @@ function Departments() {
 
     return matchesSearch && matchesStatus;
   });
+
+  const activeCount = departments.filter((item) => item.is_active).length;
+  const inactiveCount = departments.length - activeCount;
 
   if (!user) {
     return null;
@@ -211,178 +203,271 @@ function Departments() {
       user={user}
       onLogout={() => navigate("/", { replace: true })}
     >
-      <div>
-        <h1>Department Management</h1>
+      <div className="departments-page">
 
-        <p>
-          Manage departments within your organization.
-        </p>
+        {/* PAGE HEADER */}
 
-        <button
-          type="button"
-          onClick={fetchDepartments}
-          disabled={loading}
-        >
-          {loading ? "Refreshing..." : "Refresh Departments"}
-        </button>
+        <div className="departments-page-header">
+          <div>
+            <span className="dashboard-eyebrow">
+              ORGANIZATION MANAGEMENT
+            </span>
 
-        <hr />
+            <h1>Department Management</h1>
+
+            <p>
+              Manage departments within your organization.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="departments-refresh-btn"
+            onClick={fetchDepartments}
+            disabled={loading}
+          >
+            {loading ? "Refreshing..." : "↻ Refresh"}
+          </button>
+        </div>
+
+        {/* ALERT MESSAGES */}
 
         {error && (
-          <p style={{ color: "red" }}>{error}</p>
+          <div className="departments-alert departments-alert-error">
+            {error}
+          </div>
         )}
 
         {success && (
-          <p style={{ color: "green" }}>{success}</p>
+          <div className="departments-alert departments-alert-success">
+            {success}
+          </div>
         )}
+
+        {/* SUMMARY CARDS */}
+
+        <div className="departments-summary-grid">
+          <div className="departments-summary-card">
+            <span>Total Departments</span>
+            <h2>{departments.length}</h2>
+            <small>All organization departments</small>
+          </div>
+
+          <div className="departments-summary-card">
+            <span>Active Departments</span>
+            <h2>{activeCount}</h2>
+            <small>Currently active</small>
+          </div>
+
+          <div className="departments-summary-card">
+            <span>Inactive Departments</span>
+            <h2>{inactiveCount}</h2>
+            <small>Currently inactive</small>
+          </div>
+        </div>
 
         {/* DEPARTMENT FORM */}
 
-        <h2>
-          {editingId !== null
-            ? "Edit Department"
-            : "Add New Department"}
-        </h2>
+        <section className="departments-panel">
+          <div className="dashboard-section-heading">
+            <div>
+              <span className="dashboard-eyebrow">
+                DEPARTMENT DETAILS
+              </span>
 
-        <form onSubmit={handleSubmit}>
-          <div>
-            <label htmlFor="departmentName">
-              Department Name
-            </label>
+              <h2>
+                {editingId !== null
+                  ? "Edit Department"
+                  : "Add New Department"}
+              </h2>
+            </div>
 
-            <input
-              id="departmentName"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Enter department name"
-              maxLength={255}
-              required
-            />
+            {editingId !== null && (
+              <button
+                type="button"
+                className="departments-cancel-btn"
+                onClick={resetForm}
+              >
+                Cancel Edit
+              </button>
+            )}
           </div>
 
-          <div>
-            <label htmlFor="departmentDescription">
-              Description
-            </label>
+          <form onSubmit={handleSubmit}>
+            <div className="departments-form-grid">
+              <div className="departments-form-group">
+                <label htmlFor="departmentName">
+                  Department Name
+                </label>
 
-            <textarea
-              id="departmentDescription"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Enter department description"
-              rows="3"
-            />
-          </div>
+                <input
+                  id="departmentName"
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Enter department name"
+                  maxLength={255}
+                  required
+                />
+              </div>
 
-          <br />
+              <div className="departments-form-group departments-description-group">
+                <label htmlFor="departmentDescription">
+                  Description
+                </label>
 
-          <button type="submit" disabled={saving}>
-            {saving
-              ? "Saving..."
-              : editingId !== null
-              ? "Update Department"
-              : "Create Department"}
-          </button>
+                <textarea
+                  id="departmentDescription"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Enter department description"
+                  rows="3"
+                />
+              </div>
+            </div>
 
-          {editingId !== null && (
-            <button type="button" onClick={resetForm}>
-              Cancel Edit
-            </button>
-          )}
-        </form>
-
-        <hr />
+            <div className="departments-form-actions">
+              <button
+                type="submit"
+                className="departments-primary-btn"
+                disabled={saving}
+              >
+                {saving
+                  ? "Saving..."
+                  : editingId !== null
+                  ? "Update Department"
+                  : "Create Department"}
+              </button>
+            </div>
+          </form>
+        </section>
 
         {/* DEPARTMENT LIST */}
 
-        <h2>All Departments</h2>
+        <section className="departments-panel">
+          <div className="dashboard-section-heading">
+            <div>
+              <span className="dashboard-eyebrow">
+                ORGANIZATION RECORDS
+              </span>
 
-        <div>
-          <label htmlFor="searchDepartments">
-            Search Departments
-          </label>
+              <h2>All Departments</h2>
+            </div>
 
-          <input
-            id="searchDepartments"
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search department name or description"
-          />
-        </div>
+            <span className="departments-count">
+              {filteredDepartments.length} Records
+            </span>
+          </div>
 
-        <div>
-          <label htmlFor="departmentStatus">
-            Filter by Status
-          </label>
+          {/* SEARCH AND FILTER */}
 
-          <select
-            id="departmentStatus"
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-          >
-            <option value="all">All Statuses</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </select>
-        </div>
+          <div className="departments-filter-grid">
+            <div className="departments-form-group">
+              <label htmlFor="searchDepartments">
+                Search Departments
+              </label>
 
-        {loading ? (
-          <p>Loading departments...</p>
-        ) : filteredDepartments.length === 0 ? (
-          <p>No departments found.</p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Department Name</th>
-                <th>Description</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
+              <input
+                id="searchDepartments"
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search department name or description..."
+              />
+            </div>
 
-            <tbody>
-              {filteredDepartments.map((item) => (
-                <tr key={item.id}>
-                  <td>{item.id}</td>
-                  <td>{item.name}</td>
-                  <td>{item.description || "-"}</td>
+            <div className="departments-form-group">
+              <label htmlFor="departmentStatus">
+                Filter by Status
+              </label>
 
-                  <td>
-                    {item.is_active ? "Active" : "Inactive"}
-                  </td>
+              <select
+                id="departmentStatus"
+                value={filterStatus}
+                onChange={(e) => setFilterStatus(e.target.value)}
+              >
+                <option value="all">All Statuses</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </div>
+          </div>
 
-                  <td>
-                    <button
-                      type="button"
-                      onClick={() => handleEdit(item)}
-                    >
-                      Edit
-                    </button>
+          {/* TABLE */}
 
-                    <button
-                      type="button"
-                      onClick={() => handleStatusChange(item)}
-                    >
-                      {item.is_active
-                        ? "Deactivate"
-                        : "Activate"}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+          {loading ? (
+            <div className="departments-empty-state">
+              Loading departments...
+            </div>
+          ) : filteredDepartments.length === 0 ? (
+            <div className="departments-empty-state">
+              <h3>No departments found</h3>
+              <p>Try changing your search or filter settings.</p>
+            </div>
+          ) : (
+            <div className="departments-table-wrapper">
+              <table className="departments-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Department Name</th>
+                    <th>Description</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
 
-        <hr />
+                <tbody>
+                  {filteredDepartments.map((item) => (
+                    <tr key={item.id}>
+                      <td>{item.id}</td>
 
-        <p>
-          Total Departments: {filteredDepartments.length}
-        </p>
+                      <td className="departments-name-cell">
+                        {item.name}
+                      </td>
+
+                      <td>{item.description || "-"}</td>
+
+                      <td>
+                        <span
+                          className={`department-status-badge ${
+                            item.is_active ? "active" : "inactive"
+                          }`}
+                        >
+                          {item.is_active ? "Active" : "Inactive"}
+                        </span>
+                      </td>
+
+                      <td>
+                        <div className="departments-action-buttons">
+                          <button
+                            type="button"
+                            className="departments-edit-btn"
+                            onClick={() => handleEdit(item)}
+                          >
+                            Edit
+                          </button>
+
+                          <button
+                            type="button"
+                            className="departments-status-btn"
+                            onClick={() => handleStatusChange(item)}
+                          >
+                            {item.is_active ? "Deactivate" : "Activate"}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        <footer className="dashboard-footer">
+          Auron CFO Copilot · Department Management
+        </footer>
       </div>
     </MainLayout>
   );

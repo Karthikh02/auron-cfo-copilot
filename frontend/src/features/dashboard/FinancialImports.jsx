@@ -1,0 +1,356 @@
+
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import MainLayout from "../../components/layout/MainLayout";
+import { apiRequest } from "../auth/AuthService";
+
+function FinancialImports() {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const user = location.state?.user;
+  const organization = user?.organizations?.[0];
+  const organizationId = organization?.organization_id;
+
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [imports, setImports] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  useEffect(() => {
+    if (!user) {
+      navigate("/", { replace: true });
+    }
+  }, [user, navigate]);
+
+  const fetchImports = async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const data = await apiRequest("/imports/list/");
+
+      setImports(
+        Array.isArray(data) ? data : data?.results || []
+      );
+    } catch (err) {
+      setError(err.message || "Failed to load import history.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (user) {
+      fetchImports();
+    }
+  }, [user]);
+
+  const handleFileChange = (event) => {
+    setError("");
+    setSuccess("");
+
+    const file = event.target.files?.[0];
+
+    if (!file) {
+      setSelectedFile(null);
+      return;
+    }
+
+    const extension = file.name.split(".").pop().toLowerCase();
+
+    if (!["csv", "xlsx"].includes(extension)) {
+      setError("Only CSV and XLSX files are allowed.");
+      event.target.value = "";
+      setSelectedFile(null);
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      setError("File size must not exceed 10 MB.");
+      event.target.value = "";
+      setSelectedFile(null);
+      return;
+    }
+
+    setSelectedFile(file);
+  };
+
+  const handleUpload = async (event) => {
+    event.preventDefault();
+
+    setError("");
+    setSuccess("");
+
+    if (!organizationId) {
+      setError("Organization information is not available.");
+      return;
+    }
+
+    if (!selectedFile) {
+      setError("Please select a CSV or XLSX file.");
+      return;
+    }
+
+    const extension = selectedFile.name.split(".").pop().toLowerCase();
+
+    const formData = new FormData();
+    formData.append("organization", organizationId);
+    formData.append("file", selectedFile);
+    formData.append("file_type", extension);
+
+    setUploading(true);
+
+    try {
+      const response = await apiRequest("/imports/upload/", {
+        method: "POST",
+        body: formData,
+      });
+
+      setSuccess(
+        response.message || "Financial file uploaded successfully."
+      );
+
+      setSelectedFile(null);
+
+      const fileInput = document.getElementById("financial-import-file");
+      if (fileInput) {
+        fileInput.value = "";
+      }
+
+      await fetchImports();
+    } catch (err) {
+      setError(err.message || "File upload failed.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const getStatusClass = (status) => {
+    switch (status?.toLowerCase()) {
+      case "completed":
+        return "import-status completed";
+      case "failed":
+        return "import-status failed";
+      case "processing":
+        return "import-status processing";
+      default:
+        return "import-status uploaded";
+    }
+  };
+
+  const formatDate = (dateValue) => {
+    if (!dateValue) return "-";
+
+    return new Date(dateValue).toLocaleString();
+  };
+
+  if (!user) return null;
+
+  return (
+    <MainLayout
+      user={user}
+      onLogout={() => navigate("/", { replace: true })}
+    >
+      <div className="financial-imports-page">
+        <div className="financial-page-header">
+          <div>
+            <span className="dashboard-eyebrow">
+              FINANCIAL MANAGEMENT
+            </span>
+
+            <h1>Financial Imports</h1>
+
+            <p>
+              Upload CSV and Excel files to import your financial
+              transactions.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="financial-refresh-btn"
+            onClick={fetchImports}
+            disabled={loading}
+          >
+            {loading ? "Refreshing..." : "↻ Refresh"}
+          </button>
+        </div>
+
+        <div className="financial-summary-grid">
+          <div className="financial-summary-card">
+            <span>Total Imports</span>
+            <h2>{imports.length}</h2>
+          </div>
+
+          <div className="financial-summary-card">
+            <span>Completed</span>
+            <h2>
+              {imports.filter((item) => item.status === "completed").length}
+            </h2>
+          </div>
+
+          <div className="financial-summary-card">
+            <span>Failed</span>
+            <h2>
+              {imports.filter((item) => item.status === "failed").length}
+            </h2>
+          </div>
+        </div>
+
+        <section className="financial-section">
+          <h2>Upload Financial File</h2>
+
+          <p>
+            Select a CSV or XLSX file. Maximum file size: 10 MB.
+          </p>
+
+          <form onSubmit={handleUpload}>
+            <div className="import-upload-box">
+              <label htmlFor="financial-import-file">
+                Select CSV or Excel File
+              </label>
+
+              <input
+                id="financial-import-file"
+                type="file"
+                accept=".csv,.xlsx"
+                onChange={handleFileChange}
+                disabled={uploading}
+              />
+
+              {selectedFile && (
+                <p className="import-selected-file">
+                  Selected: {selectedFile.name}
+                </p>
+              )}
+            </div>
+
+            <div className="import-column-info">
+              <strong>Required columns</strong>
+              <p>
+                transaction_date, description, amount,
+                transaction_type, currency, financial_account_id
+              </p>
+
+              <strong>Optional columns</strong>
+              <p>
+                branch_id, category_id, reference_number
+              </p>
+            </div>
+
+            <button
+              type="submit"
+              className="financial-primary-btn"
+              disabled={uploading || !selectedFile}
+            >
+              {uploading ? "Uploading..." : "Upload Financial File"}
+            </button>
+          </form>
+
+          {error && (
+            <p className="import-message import-error">
+              {error}
+            </p>
+          )}
+
+          {success && (
+            <p className="import-message import-success">
+              {success}
+            </p>
+          )}
+        </section>
+
+        <section className="financial-section">
+          <div className="import-history-header">
+            <div>
+              <h2>Import History</h2>
+              <p>Review your previously uploaded financial files.</p>
+            </div>
+
+            <button
+              type="button"
+              className="financial-refresh-btn"
+              onClick={fetchImports}
+              disabled={loading}
+            >
+              Refresh History
+            </button>
+          </div>
+
+          {loading ? (
+            <p>Loading import history...</p>
+          ) : imports.length === 0 ? (
+            <p>No financial imports found.</p>
+          ) : (
+            <div className="financial-table-wrapper">
+              <table className="financial-table">
+                <thead>
+                  <tr>
+                    <th>File</th>
+                    <th>Type</th>
+                    <th>Status</th>
+                    <th>Total Rows</th>
+                    <th>Successful</th>
+                    <th>Failed</th>
+                    <th>Uploaded At</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {imports.map((item) => (
+                    <tr key={item.id}>
+                      <td>
+                        {item.file
+                          ? item.file.split("/").pop()
+                          : "Financial file"}
+                      </td>
+
+                      <td>{item.file_type?.toUpperCase() || "-"}</td>
+
+                      <td>
+                        <span className={getStatusClass(item.status)}>
+                          {item.status || "Uploaded"}
+                        </span>
+                      </td>
+
+                      <td>{item.total_rows ?? 0}</td>
+                      <td>{item.successful_rows ?? 0}</td>
+                      <td>{item.failed_rows ?? 0}</td>
+
+                      <td>{formatDate(item.created_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {imports.some((item) => item.error_message) && (
+            <div className="import-errors-list">
+              <h3>Import Error Details</h3>
+
+              {imports
+                .filter((item) => item.error_message)
+                .map((item) => (
+                  <div key={item.id} className="import-error-item">
+                    <strong>
+                      {item.file
+                        ? item.file.split("/").pop()
+                        : `Import #${item.id}`}
+                    </strong>
+
+                    <p>{item.error_message}</p>
+                  </div>
+                ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </MainLayout>
+  );
+}
+
+export default FinancialImports;
