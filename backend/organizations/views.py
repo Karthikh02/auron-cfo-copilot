@@ -1,7 +1,9 @@
+import logging
 
 # Import Django transaction tools.
 from django.db import transaction
 from django.utils import timezone
+from django.core.mail import send_mail
 
 # Import Django REST Framework tools.
 from rest_framework import generics, permissions, status, serializers
@@ -9,13 +11,22 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+# Other imports...
+from accounts.permissions import IsPlatformSuperAdmin
+
+
+# Logger configuration
+logger = logging.getLogger(__name__)
+
 # Import organization models.
 from organizations.models import (
     Organization,
+    Branch,
     TransactionCategory,
     FinancialAccount,
     OpeningBalance,
-    Department
+    Department,
+    OrganizationFinancialSettings
 )
 
 # Import organization serializers.
@@ -26,7 +37,9 @@ from organizations.serializers import (
     TransactionCategorySerializer,
     FinancialAccountSerializer,
     OpeningBalanceSerializer,
-    DepartmentSerializer
+    DepartmentSerializer,
+    BranchSerializer,
+    OrganizationFinancialSettingsSerializer,
 )
 
 # Import account models.
@@ -598,3 +611,311 @@ class DepartmentDetailView(generics.RetrieveUpdateAPIView):
             )
 
         serializer.save()
+
+# --------------------------------------------------
+# 13. Organization Financial Settings API
+# --------------------------------------------------
+
+class OrganizationFinancialSettingsView(APIView):
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_organization(self):
+
+        membership = OrganisationMembership.objects.filter(
+            user=self.request.user,
+            status="active",
+            organization__approval_status="approved"
+        ).select_related(
+            "organization"
+        ).first()
+
+        if not membership:
+            raise PermissionDenied(
+                "You do not have access to an approved organization."
+            )
+
+        return membership.organization
+
+    # GET - Retrieve financial settings.
+    def get(self, request):
+
+        organization = self.get_organization()
+
+        settings_obj = OrganizationFinancialSettings.objects.filter(
+            organization=organization
+        ).first()
+
+        if not settings_obj:
+            return Response(
+                {"message": "Financial settings not found."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = OrganizationFinancialSettingsSerializer(
+            settings_obj
+        )
+
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    # POST - Create financial settings.
+    def post(self, request):
+
+        organization = self.get_organization()
+
+        if OrganizationFinancialSettings.objects.filter(
+            organization=organization
+        ).exists():
+            return Response(
+                {"message": "Financial settings already exist."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        serializer = OrganizationFinancialSettingsSerializer(
+            data=request.data
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        settings_obj = serializer.save(
+            organization=organization
+        )
+
+        return Response(
+            OrganizationFinancialSettingsSerializer(
+                settings_obj
+            ).data,
+            status=status.HTTP_201_CREATED
+        )
+
+    # PATCH - Update financial settings.
+    def patch(self, request):
+
+        organization = self.get_organization()
+
+        settings_obj = OrganizationFinancialSettings.objects.filter(
+            organization=organization
+        ).first()
+
+        if not settings_obj:
+            return Response(
+                {"message": "Financial settings not found."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = OrganizationFinancialSettingsSerializer(
+            settings_obj,
+            data=request.data,
+            partial=True
+        )
+
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_200_OK
+        )
+
+    
+# --------------------------------------------------
+# 14. Branch List and Create API
+# --------------------------------------------------
+
+class BranchListCreateView(generics.ListCreateAPIView):
+
+    serializer_class = BranchSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+
+        return Branch.objects.filter(
+            organization__memberships__user=self.request.user,
+            organization__memberships__status="active",
+            organization__approval_status="approved"
+        ).distinct().order_by("branch_name")
+
+    def perform_create(self, serializer):
+
+        organization = serializer.validated_data["organization"]
+
+        if organization.approval_status != "approved":
+            raise PermissionDenied(
+                "This organization is not approved."
+            )
+
+        membership_exists = OrganisationMembership.objects.filter(
+            user=self.request.user,
+            organization=organization,
+            status="active"
+        ).exists()
+
+        if not membership_exists:
+            raise PermissionDenied(
+                "You do not have access to this organization."
+            )
+
+        serializer.save()
+
+
+# --------------------------------------------------
+# 15. Branch Retrieve and Update API
+# --------------------------------------------------
+
+class BranchDetailView(generics.RetrieveUpdateAPIView):
+
+    serializer_class = BranchSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    http_method_names = ["get", "put", "patch", "head", "options"]
+
+    def get_queryset(self):
+
+        return Branch.objects.filter(
+            organization__memberships__user=self.request.user,
+            organization__memberships__status="active",
+            organization__approval_status="approved"
+        ).distinct()
+
+    def perform_update(self, serializer):
+
+        branch = self.get_object()
+
+        organization = serializer.validated_data.get("organization")
+
+        if organization and organization.id != branch.organization_id:
+            raise serializers.ValidationError(
+                "You cannot move a branch to another organization."
+            )
+
+        serializer.save()
+
+
+# --------------------------------------------------
+# 3. Organization Approval / Rejection API
+# --------------------------------------------------
+
+class OrganizationApprovalView(APIView):
+
+    permission_classes = [
+        permissions.IsAuthenticated,
+        IsPlatformSuperAdmin,
+    ]
+
+    def post(self, request, organization_id):
+
+        # Validate approval or rejection request.
+        serializer = OrganizationApprovalSerializer(
+            data=request.data
+        )
+        serializer.is_valid(raise_exception=True)
+
+        action = serializer.validated_data["action"]
+
+        with transaction.atomic():
+
+            # Lock organization row.
+            try:
+                organization = Organization.objects.select_for_update().get(
+                    id=organization_id
+                )
+
+            except Organization.DoesNotExist:
+                return Response(
+                    {"error": "Organization not found."},
+                    status=status.HTTP_404_NOT_FOUND
+                )
+
+            # Only pending organizations can be processed.
+            if organization.approval_status != "pending":
+                return Response(
+                    {
+                        "error": "This organization has already been processed.",
+                        "approval_status": organization.approval_status,
+                    },
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            # Approve organization.
+            if action == "approve":
+
+                organization.approval_status = "approved"
+                organization.approved_by = request.user
+                organization.approved_at = timezone.now()
+                organization.rejection_reason = ""
+
+            # Reject organization.
+            else:
+
+                organization.approval_status = "rejected"
+                organization.approved_by = None
+                organization.approved_at = None
+
+                organization.rejection_reason = (
+                    serializer.validated_data["rejection_reason"]
+                )
+
+            organization.save()
+
+            # Send approval email after database commit.
+            if action == "approve":
+
+                owner = organization.primary_administrator
+
+                if owner and owner.email:
+
+                    def send_approval_email():
+
+                        try:
+                            owner_name = owner.get_full_name() or owner.username
+
+                            subject = (
+                                "Your Organization Registration Has Been Approved"
+                            )
+
+                            message = f"""
+Hello {owner_name},
+
+Good news!
+
+Your organization, {organization.name}, has been approved
+by the Alpha Auron Super Admin.
+
+You can now log in to the Auron CFO Copilot application
+using your registered email address and password.
+
+Thank you for choosing Auron CFO Copilot.
+
+Best regards,
+Alpha Auron Team
+"""
+
+                            send_mail(
+                                subject,
+                                message,
+                                None,
+                                [owner.email],
+                                fail_silently=False,
+                            )
+
+                        except Exception:
+                            logger.exception(
+                                "Failed to send organization approval email."
+                            )
+
+                    transaction.on_commit(send_approval_email)
+
+        return Response(
+            {
+                "message": (
+                    "Organization approved successfully."
+                    if action == "approve"
+                    else "Organization rejected successfully."
+                ),
+                "organization_id": organization.id,
+                "organization_name": organization.name,
+                "approval_status": organization.approval_status,
+                "rejection_reason": organization.rejection_reason,
+            },
+            status=status.HTTP_200_OK
+        )

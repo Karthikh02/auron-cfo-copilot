@@ -1,11 +1,19 @@
-import Sidebar from './Sidebar';
-import Header from './Header';
 
-function MainLayout() {
+import Sidebar from "./Sidebar";
+import Header from "./Header";
+
+function MainLayout({ children, user, onLogout }) {
   return (
     <div>
-      <Sidebar />
-      <Header />
+      <Sidebar user={user} />
+
+      <div>
+        <Header user={user} onLogout={onLogout} />
+
+        <main>
+          {children}
+        </main>
+      </div>
     </div>
   );
 }

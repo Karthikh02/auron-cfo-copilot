@@ -18,6 +18,9 @@ from accounts.models import (
     Role,
 )
 
+# Import organization models.
+from organizations.models import Department
+
 
 # --------------------------------------------------
 # User Login Serializer
@@ -39,7 +42,6 @@ class LoginSerializer(serializers.Serializer):
 
         User = get_user_model()
 
-        # Find user using email address.
         user_obj = User.objects.filter(
             email__iexact=email
         ).first()
@@ -49,7 +51,6 @@ class LoginSerializer(serializers.Serializer):
                 "Invalid email or password."
             )
 
-        # Authenticate using the actual Django username.
         user = authenticate(
             request=self.context.get("request"),
             username=user_obj.get_username(),
@@ -66,14 +67,14 @@ class LoginSerializer(serializers.Serializer):
                 "This user account is inactive."
             )
 
-        # Get active memberships in approved organizations.
         memberships = OrganisationMembership.objects.filter(
             user=user,
             status="active",
             organization__approval_status="approved"
         ).select_related(
             "organization",
-            "role"
+            "role",
+            "department"
         )
 
         if not memberships.exists():
@@ -102,13 +103,22 @@ class EmployeeInvitationSerializer(serializers.Serializer):
         source="role"
     )
 
+    # Selected employee department.
+    department_id = serializers.PrimaryKeyRelatedField(
+        queryset=Department.objects.all(),
+        source="department",
+        required=False,
+        allow_null=True
+    )
+
     def validate(self, attrs):
 
         email = attrs["email"].lower()
         organization = self.context["organization"]
         role = attrs["role"]
+        department = attrs.get("department")
 
-        # Check whether the role belongs to this organization
+        # Check whether role belongs to this organization
         # or is a global system role.
         if (
             role.organization_id is not None
@@ -122,6 +132,12 @@ class EmployeeInvitationSerializer(serializers.Serializer):
         if role.code == "business-owner":
             raise serializers.ValidationError(
                 "You cannot invite an employee with the Business Owner role."
+            )
+
+        # Validate selected department.
+        if department and department.organization_id != organization.id:
+            raise serializers.ValidationError(
+                "You cannot assign a department from another organization."
             )
 
         User = get_user_model()
@@ -170,6 +186,7 @@ class EmployeeInvitationSerializer(serializers.Serializer):
             organization=organization,
             email=validated_data["email"],
             role=validated_data["role"],
+            department=validated_data.get("department"),
             invited_by=invited_by,
             expires_at=timezone.now() + timedelta(days=7)
         )
@@ -211,7 +228,8 @@ class AcceptEmployeeInvitationSerializer(serializers.Serializer):
             token=token
         ).select_related(
             "organization",
-            "role"
+            "role",
+            "department"
         ).first()
 
         if not invitation:
@@ -312,11 +330,12 @@ class AcceptEmployeeInvitationSerializer(serializers.Serializer):
                 last_name=validated_data.get("last_name", "")
             )
 
-        # Create organization membership.
+        # Create organization membership with department.
         membership = OrganisationMembership.objects.create(
             user=user,
             organization=invitation.organization,
             role=invitation.role,
+            department=invitation.department,
             status="active"
         )
 

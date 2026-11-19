@@ -99,6 +99,14 @@ class Transaction(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    class Meta:
+        permissions = [
+            (
+                "review_transaction",
+                "Can review transactions"
+            ),
+        ]
+
     def __str__(self):
         return (
             f"{self.transaction_type} - "

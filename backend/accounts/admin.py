@@ -49,7 +49,6 @@ class OrganisationMembershipAdmin(admin.ModelAdmin):
         'updated_at',
     )
 
-
 @admin.register(OrganizationInvitation)
 class OrganizationInvitationAdmin(admin.ModelAdmin):
 
@@ -76,7 +75,8 @@ class OrganizationInvitationAdmin(admin.ModelAdmin):
 
     readonly_fields = (
         'token',
+        'status',
+        'accepted_at',
         'created_at',
         'updated_at',
-        'accepted_at',
     )

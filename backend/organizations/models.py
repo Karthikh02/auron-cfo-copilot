@@ -92,6 +92,14 @@ class Branch(models.Model):
         on_delete=models.CASCADE,
         related_name='branches'
     )
+     # Connect branch to a department.
+    department = models.ForeignKey(
+        "Department",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="branches"
+    )
 
     # Branch information.
     branch_name = models.CharField(max_length=255)

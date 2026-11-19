@@ -45,6 +45,12 @@ urlpatterns = [
 
     # Transactions-related API endpoints
     path("api/transactions/", include("transactions.urls")),
+
+    # Department Reports API endpoints.
+    path("api/reports/", include("reports.urls")),
+
+     # Your existing routes...
+    path("api/ai/", include("ai_assistant.urls")),
 ]
 
 if settings.DEBUG:

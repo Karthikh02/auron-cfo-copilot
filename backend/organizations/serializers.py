@@ -6,10 +6,12 @@ from rest_framework import serializers
 
 from organizations.models import (
     Organization,
+    Branch,
     TransactionCategory,
     FinancialAccount,
     OpeningBalance,
     Department,
+    OrganizationFinancialSettings,
 )
 
 from accounts.models import Role, OrganisationMembership
@@ -313,3 +315,81 @@ class DepartmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Department
         fields = '__all__'
+
+
+        # Organization Financial Settings Serializer
+# Used for creating, viewing and updating financial settings.
+
+class OrganizationFinancialSettingsSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = OrganizationFinancialSettings
+
+        fields = [
+            "id",
+            "organization",
+            "payroll_frequency",
+            "customer_payment_terms",
+            "supplier_payment_terms",
+            "budget_period",
+            "report_frequency",
+            "report_format",
+            "created_at",
+            "updated_at",
+        ]
+
+        read_only_fields = [
+            "id",
+            "organization",
+            "created_at",
+            "updated_at",
+        ]
+
+
+class BranchSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = Branch
+
+        fields = [
+            "id",
+            "organization",
+            "department",
+            "branch_name",
+            "address",
+            "city",
+            "state",
+            "country",
+            "is_active",
+            "created_at",
+            "updated_at",
+        ]
+
+        read_only_fields = [
+            "id",
+            "created_at",
+            "updated_at",
+        ]
+
+    def validate(self, attrs):
+
+        organization = attrs.get(
+            "organization",
+            self.instance.organization if self.instance else None
+        )
+
+        department = attrs.get(
+            "department",
+            self.instance.department if self.instance else None
+        )
+
+        if department and organization:
+            if department.organization_id != organization.id:
+                raise serializers.ValidationError({
+                    "department": (
+                        "This department does not belong "
+                        "to the selected organization."
+                    )
+                })
+
+        return attrs

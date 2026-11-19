@@ -15,6 +15,9 @@ from organizations.views import (
     BankAccountDetailView,
     DepartmentListCreateView,
     DepartmentDetailView,
+    OrganizationFinancialSettingsView,
+    BranchListCreateView,
+    BranchDetailView,
 )
 
 
@@ -105,6 +108,26 @@ urlpatterns = [
         "departments/<int:pk>/",
         DepartmentDetailView.as_view(),
         name="department-detail"
+    ),
+    # Organization Financial Settings
+    path(
+        "financial-settings/",
+        OrganizationFinancialSettingsView.as_view(),
+        name="organization-financial-settings"
+    ),
+
+        # Branch List and Create
+    path(
+        "branches/",
+        BranchListCreateView.as_view(),
+        name="branch-list-create"
+    ),
+
+    # Branch Detail and Update
+    path(
+        "branches/<int:pk>/",
+        BranchDetailView.as_view(),
+        name="branch-detail"
     ),
 
 ]

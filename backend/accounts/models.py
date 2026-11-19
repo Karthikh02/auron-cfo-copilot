@@ -83,6 +83,14 @@ class OrganisationMembership(models.Model):
         on_delete=models.PROTECT,
         related_name='memberships'
     )
+    # Assign employee to a department
+    department = models.ForeignKey(
+        "organizations.Department",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="memberships"
+    )
 
     status = models.CharField(
         max_length=20,
@@ -147,6 +155,13 @@ class OrganizationInvitation(models.Model):
     role = models.ForeignKey(
         Role,
         on_delete=models.PROTECT,
+        related_name="invitations"
+    )
+    department = models.ForeignKey(
+        "organizations.Department",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
         related_name="invitations"
     )
 
