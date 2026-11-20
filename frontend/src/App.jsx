@@ -39,7 +39,10 @@ function RequireAuth({ children }) {
     location.state?.user || null
   );
 
-  const [loading, setLoading] = useState(!location.state?.user);
+  const [loading, setLoading] = useState(
+    !location.state?.user
+  );
+
   const [error, setError] = useState(false);
 
   useEffect(() => {
@@ -55,6 +58,7 @@ function RequireAuth({ children }) {
         setError(false);
 
         const data = await apiRequest("/accounts/profile/");
+
         setUser(data);
       } catch (err) {
         console.error("Session restoration failed:", err);
@@ -91,6 +95,7 @@ function RequireAuth({ children }) {
 // Permission protection
 function RequirePermission({ permission, children }) {
   const location = useLocation();
+
   const user = location.state?.user;
 
   const permissions =
@@ -112,6 +117,7 @@ function RequirePermission({ permission, children }) {
 // Role-based dashboard selection
 function DashboardByRole() {
   const location = useLocation();
+
   const user = location.state?.user;
 
   const role =
@@ -129,9 +135,17 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
+
         {/* Public routes */}
-        <Route path="/" element={<Login />} />
-        <Route path="/register" element={<Register />} />
+        <Route
+          path="/"
+          element={<Login />}
+        />
+
+        <Route
+          path="/register"
+          element={<Register />}
+        />
 
         {/* Dashboard */}
         <Route
@@ -239,14 +253,39 @@ function App() {
           }
         />
 
-        {/* Additional MVP financial modules. These screens use illustrative frontend data until their backend APIs are connected. */}
+        {/* Finance Modules */}
         {[
-          "/financial-overview", "/bank-accounts", "/revenue", "/expenses",
-          "/receivables", "/payables", "/payroll", "/cash-forecast",
-          "/budgets", "/financial-health", "/simulator", "/ai-assistant",
-          "/alerts", "/reports", "/subscription", "/onboarding",
+          "/financial-overview",
+          "/bank-accounts",
+          "/revenue",
+          "/expenses",
+          "/receivables",
+          "/payables",
+          "/payroll",
+          "/cash-forecast",
+          "/budgets",
+          "/financial-health",
+          "/simulator",
+          "/ai-assistant",
+          "/alerts",
+          "/reports",
+          "/subscription",
+          "/onboarding",
+
+          // Newly added routes
+          "/audit-logs",
+          "/import-preview",
+
         ].map((path) => (
-          <Route key={path} path={path} element={<RequireAuth><FinanceModule /></RequireAuth>} />
+          <Route
+            key={path}
+            path={path}
+            element={
+              <RequireAuth>
+                <FinanceModule />
+              </RequireAuth>
+            }
+          />
         ))}
 
         {/* Unknown routes */}
@@ -254,6 +293,7 @@ function App() {
           path="*"
           element={<Navigate to="/" replace />}
         />
+
       </Routes>
     </BrowserRouter>
   );

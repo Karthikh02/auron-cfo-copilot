@@ -1,4 +1,4 @@
-
+from django.http import HttpResponse
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
@@ -393,3 +393,36 @@ class BranchSerializer(serializers.ModelSerializer):
                 })
 
         return attrs
+
+
+
+# --------------------------------------------------
+# 16. Organization Logo Upload API
+# --------------------------------------------------
+
+class OrganizationLogoUploadSerializer(serializers.Serializer):
+
+    logo = serializers.ImageField()
+
+    def validate_logo(self, value):
+
+        # Allow PNG and JPG/JPEG files only.
+        allowed_extensions = [".png", ".jpg", ".jpeg"]
+
+        import os
+        extension = os.path.splitext(value.name)[1].lower()
+
+        if extension not in allowed_extensions:
+            raise serializers.ValidationError(
+                "Only PNG and JPG images are allowed."
+            )
+
+        # Maximum file size: 5 MB.
+        if value.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError(
+                "Image size must not exceed 5 MB."
+            )
+
+        return value
+
+

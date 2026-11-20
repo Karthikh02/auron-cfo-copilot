@@ -1,5 +1,7 @@
 
 from django.urls import path
+from django.conf import settings
+from django.conf.urls.static import static
 
 from organizations.views import (
     OrganizationRegistrationView,
@@ -18,6 +20,7 @@ from organizations.views import (
     OrganizationFinancialSettingsView,
     BranchListCreateView,
     BranchDetailView,
+    OrganizationLogoUploadView,
 )
 
 
@@ -130,4 +133,16 @@ urlpatterns = [
         name="branch-detail"
     ),
 
+    # Organization Logo Upload
+path(
+    "logo/",
+    OrganizationLogoUploadView.as_view(),
+    name="organization-logo-upload"
+),
+
 ]
+if settings.DEBUG:
+    urlpatterns += static(
+        settings.MEDIA_URL,
+        document_root=settings.MEDIA_ROOT
+    )

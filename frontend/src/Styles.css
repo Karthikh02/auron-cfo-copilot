@@ -2390,138 +2390,228 @@ body {
    ORGANIZATION PROFILE PAGE
 ========================================= */
 
+/* ORGANIZATION PROFILE PAGE */
+
 .organization-profile-page {
-  width: 100%;
-  color: #1c2942;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  padding-bottom: 24px;
 }
+
+/* PAGE HEADER */
 
 .organization-profile-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 15px;
-  margin-bottom: 24px;
+  gap: 20px;
+  flex-wrap: wrap;
 }
 
 .organization-profile-header h1 {
-  margin: 7px 0;
-  color: #263650;
-  font-size: 26px;
-  font-weight: 750;
+  font-size: 28px;
+  font-weight: 700;
+  margin: 8px 0;
+  color: var(--text-primary, #172033);
 }
 
 .organization-profile-header p {
-  color: #8792a6;
+  margin: 0;
+  color: var(--text-secondary, #718096);
+  font-size: 14px;
+}
+
+.organization-profile-header-badge {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 16px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 10px;
+  background: var(--card-bg, #fff);
+  color: var(--text-primary, #263247);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.organization-profile-header-icon {
+  width: 23px;
+  height: 23px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #e8f7ef;
+  color: #16834a;
+}
+
+/* PROFILE HERO */
+
+.organization-profile-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+  padding: 28px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 16px;
+  background: var(--card-bg, #ffffff);
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
+}
+
+.organization-profile-hero-left {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-width: 0;
+}
+
+.organization-profile-logo {
+  width: 88px;
+  height: 88px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #edf2ff;
+  color: #3157bd;
+  font-size: 34px;
+  font-weight: 700;
+}
+
+.organization-profile-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.organization-profile-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--text-secondary, #718096);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+}
+
+.organization-profile-hero-info h2 {
+  margin: 0 0 8px;
+  color: var(--text-primary, #172033);
+  font-size: 23px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.organization-profile-hero-info p {
+  margin: 0;
+  color: var(--text-secondary, #718096);
   font-size: 13px;
 }
 
-.organization-profile-badge {
-  padding: 9px 13px;
-  border: 1px solid #dce5fa;
-  border-radius: 7px;
-  background: #f2f5ff;
-  color: #3157d5;
-  font-size: 11px;
-  font-weight: 650;
-}
-
-/* Organization overview */
-
-.organization-profile-overview {
+.organization-profile-hero-status {
   display: flex;
-  align-items: center;
-  gap: 18px;
-  margin-bottom: 22px;
-  padding: 24px;
-  border: 1px solid #e7ebf2;
-  border-radius: 12px;
-  background: #fff;
-  box-shadow: 0 3px 12px rgba(30, 50, 90, 0.035);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
 }
 
-.organization-profile-avatar {
-  display: grid;
-  flex-shrink: 0;
-  width: 65px;
-  height: 65px;
-  place-items: center;
-  border-radius: 13px;
-  background: #edf2ff;
-  color: #3157d5;
-  font-size: 27px;
-  font-weight: 750;
-}
-
-.organization-profile-overview-info span {
-  color: #8792a6;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.7px;
-}
-
-.organization-profile-overview-info h2 {
-  margin: 6px 0;
-  color: #263650;
-  font-size: 20px;
-}
-
-.organization-profile-overview-info p {
-  color: #8792a6;
+.organization-profile-hero-status > span {
+  color: var(--text-secondary, #718096);
   font-size: 12px;
+  font-weight: 600;
 }
 
-/* Profile cards */
+/* STATUS */
+
+.org-status-approved,
+.org-status-pending,
+.org-status-rejected,
+.org-status-default {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 6px 11px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.org-status-approved {
+  background: #e7f7ee;
+  color: #16834a;
+}
+
+.org-status-pending {
+  background: #fff5df;
+  color: #a66a00;
+}
+
+.org-status-rejected {
+  background: #fdeaea;
+  color: #c43d3d;
+}
+
+.org-status-default {
+  background: #edf0f4;
+  color: #586579;
+}
+
+/* INFORMATION GRID */
 
 .organization-profile-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
-  margin-bottom: 22px;
 }
 
 .organization-profile-card {
-  padding: 23px;
-  border: 1px solid #e7ebf2;
-  border-radius: 12px;
-  background: #fff;
-  box-shadow: 0 3px 12px rgba(30, 50, 90, 0.035);
+  padding: 24px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 14px;
+  background: var(--card-bg, #ffffff);
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.035);
 }
 
 .organization-profile-card-heading {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 13px;
   padding-bottom: 20px;
-  border-bottom: 1px solid #edf0f5;
+  border-bottom: 1px solid var(--border-color, #edf0f4);
 }
 
 .organization-profile-icon {
-  display: grid;
-  flex-shrink: 0;
   width: 42px;
   height: 42px;
+  flex-shrink: 0;
+  display: grid;
   place-items: center;
-  border-radius: 9px;
-  background: #edf2ff;
-  color: #3157d5;
-  font-size: 16px;
-  font-weight: 750;
+  border-radius: 12px;
+  background: #eaf0ff;
+  color: #3157bd;
+  font-size: 17px;
+  font-weight: 700;
 }
 
 .organization-profile-icon.owner {
-  background: #eaf7ef;
-  color: #24814b;
+  background: #e8f7ef;
+  color: #16834a;
 }
 
 .organization-profile-card-heading h2 {
-  margin-bottom: 5px;
-  color: #29364e;
-  font-size: 15px;
+  margin: 0 0 5px;
+  color: var(--text-primary, #172033);
+  font-size: 16px;
+  font-weight: 700;
 }
 
 .organization-profile-card-heading p {
-  color: #8792a6;
-  font-size: 11px;
+  margin: 0;
+  color: var(--text-secondary, #718096);
+  font-size: 12px;
 }
 
 .organization-profile-details {
@@ -2534,7 +2624,7 @@ body {
   flex-direction: column;
   gap: 7px;
   padding: 17px 0;
-  border-bottom: 1px solid #edf0f5;
+  border-bottom: 1px solid var(--border-color, #edf0f4);
 }
 
 .organization-profile-detail:last-child {
@@ -2543,79 +2633,124 @@ body {
 }
 
 .organization-profile-detail span {
-  color: #8792a6;
-  font-size: 11px;
+  color: var(--text-secondary, #718096);
+  font-size: 12px;
 }
 
 .organization-profile-detail strong {
-  color: #34445f;
-  font-size: 13px;
-  font-weight: 650;
+  color: var(--text-primary, #263247);
+  font-size: 14px;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-/* Account summary */
+/* ACCOUNT SUMMARY */
+
+.organization-profile-summary-section {
+  padding: 24px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 14px;
+  background: var(--card-bg, #ffffff);
+}
+
+.organization-profile-section-heading {
+  margin-bottom: 20px;
+}
+
+.organization-profile-section-heading h2 {
+  margin: 0 0 6px;
+  color: var(--text-primary, #172033);
+  font-size: 17px;
+}
+
+.organization-profile-section-heading p {
+  margin: 0;
+  color: var(--text-secondary, #718096);
+  font-size: 12px;
+}
 
 .organization-profile-summary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 15px;
-  padding: 20px;
-  border: 1px solid #e7ebf2;
-  border-radius: 11px;
-  background: #fff;
 }
 
-.organization-profile-summary div {
+.organization-profile-summary-item {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 10px;
+  padding: 17px;
+  border-radius: 10px;
+  background: var(--surface-secondary, #f8fafc);
+  min-width: 0;
 }
 
-.organization-profile-summary span {
-  color: #8792a6;
+.organization-profile-summary-item span {
+  color: var(--text-secondary, #718096);
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.7px;
 }
 
-.organization-profile-summary strong {
-  color: #34445f;
-  font-size: 12px;
+.organization-profile-summary-item strong {
+  color: var(--text-primary, #263247);
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
 
-/* Responsive */
+/* RESPONSIVE */
 
-@media (max-width: 850px) {
+@media (max-width: 900px) {
   .organization-profile-grid {
     grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 600px) {
-  .organization-profile-header {
-    align-items: flex-start;
-    flex-direction: column;
+  .organization-profile-page {
+    gap: 18px;
   }
 
   .organization-profile-header h1 {
-    font-size: 22px;
+    font-size: 23px;
   }
 
-  .organization-profile-overview {
-    padding: 17px;
+  .organization-profile-hero {
+    padding: 19px;
+  }
+
+  .organization-profile-hero-left {
+    align-items: flex-start;
+    gap: 13px;
+  }
+
+  .organization-profile-logo {
+    width: 65px;
+    height: 65px;
+    border-radius: 13px;
+    font-size: 26px;
+  }
+
+  .organization-profile-hero-info h2 {
+    font-size: 18px;
   }
 
   .organization-profile-card {
-    padding: 17px;
+    padding: 18px;
+  }
+
+  .organization-profile-summary-section {
+    padding: 18px;
   }
 
   .organization-profile-summary {
     grid-template-columns: 1fr;
   }
-}
 
+  .organization-profile-header-badge {
+    font-size: 12px;
+  }
+}
 
 /* =========================================
    ROLE BASED DASHBOARD - FINAL STYLING

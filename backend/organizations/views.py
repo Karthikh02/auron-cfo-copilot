@@ -919,3 +919,93 @@ Alpha Auron Team
             },
             status=status.HTTP_200_OK
         )
+
+# --------------------------------------------------
+# 16. Organization Logo Upload API
+# --------------------------------------------------
+
+class OrganizationLogoUploadSerializer(serializers.Serializer):
+
+    logo = serializers.ImageField()
+
+    def validate_logo(self, value):
+
+        # Allow PNG and JPG/JPEG files only.
+        allowed_extensions = [".png", ".jpg", ".jpeg"]
+
+        import os
+        extension = os.path.splitext(value.name)[1].lower()
+
+        if extension not in allowed_extensions:
+            raise serializers.ValidationError(
+                "Only PNG and JPG images are allowed."
+            )
+
+        # Maximum file size: 5 MB.
+        if value.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError(
+                "Image size must not exceed 5 MB."
+            )
+
+        return value
+
+
+class OrganizationLogoUploadView(APIView):
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+
+        # Get organization ID from the query parameter.
+        organization_id = request.query_params.get("organization_id")
+
+        if not organization_id:
+            return Response(
+                {"error": "Organization ID is required."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Verify active membership in an approved organization.
+        membership = OrganisationMembership.objects.filter(
+            user=request.user,
+            organization_id=organization_id,
+            status="active",
+            organization__approval_status="approved"
+        ).select_related("organization").first()
+
+        if not membership:
+            raise PermissionDenied(
+                "You do not have access to this organization."
+            )
+
+        organization = membership.organization
+
+        # Validate the uploaded image.
+        serializer = OrganizationLogoUploadSerializer(
+            data=request.data
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        uploaded_logo = serializer.validated_data["logo"]
+
+        # Save the image to the organization's logo field.
+        organization.logo.save(
+            uploaded_logo.name,
+            uploaded_logo,
+            save=True
+        )
+
+        # Return the uploaded logo URL.
+        logo_url = request.build_absolute_uri(
+            organization.logo.url
+        )
+
+        return Response(
+            {
+                "message": "Organization logo uploaded successfully.",
+                "organization_id": organization.id,
+                "logo": logo_url
+            },
+            status=status.HTTP_200_OK
+        )

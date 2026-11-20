@@ -3,6 +3,9 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status, permissions
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.permissions import IsAuthenticated
+from imports.models import FinancialImport
 
 # Import Django session login functions.
 from django.contrib.auth import login, logout
@@ -14,7 +17,15 @@ from django.shortcuts import get_object_or_404
 from accounts.models import OrganisationMembership, Role
 
 # Import organization models.
-from organizations.models import Organization, Department
+from organizations.models import (
+    Organization,
+    Department,
+    OrganizationFinancialSettings,
+    Branch,
+    FinancialAccount,
+    OpeningBalance,
+    TransactionCategory,
+)
 
 # Import serializers.
 from accounts.serializers import (
@@ -23,12 +34,13 @@ from accounts.serializers import (
     AcceptEmployeeInvitationSerializer,
 )
 
+from imports.models import FinancialImport
 
 # --------------------------------------------------
 # Organization Membership Details Helper
 # --------------------------------------------------
 
-def get_membership_details(membership):
+def get_membership_details(membership, request):
 
     # Get all permissions assigned to this role.
     permissions_list = [
@@ -43,11 +55,22 @@ def get_membership_details(membership):
         )
     ]
 
+    organization = membership.organization
+
+    # Get the absolute organization logo URL.
+    logo_url = (
+        request.build_absolute_uri(organization.logo.url)
+        if organization.logo
+        else None
+    )
+
     # Return membership information.
     return {
         "membership_id": membership.id,
-        "organization_id": membership.organization.id,
-        "organization_name": membership.organization.name,
+        "organization_id": organization.id,
+        "organization_name": organization.name,
+        "logo_url": logo_url,
+        "approval_status": organization.approval_status,
         "role": membership.role.name,
         "role_code": membership.role.code,
         "department_id": (
@@ -60,6 +83,7 @@ def get_membership_details(membership):
         ),
         "permissions": permissions_list,
     }
+
 
 
 # --------------------------------------------------
@@ -89,8 +113,8 @@ class LoginView(APIView):
 
         # Prepare organization details.
         organizations = [
-            get_membership_details(membership)
-            for membership in memberships
+        get_membership_details(membership, request)
+        for membership in memberships
         ]
 
         # Return login response.
@@ -267,8 +291,8 @@ class CurrentUserProfileView(APIView):
 
         # Prepare organization details.
         organizations = [
-            get_membership_details(membership)
-            for membership in memberships
+        get_membership_details(membership, request)
+        for membership in memberships
         ]
 
         return Response(
@@ -583,6 +607,237 @@ class EmployeeStatusUpdateView(APIView):
                     ),
                     "status": membership.status
                 }
+            },
+            status=status.HTTP_200_OK
+        )
+
+
+
+class OnboardingProgressView(APIView):
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+
+        # Get organization ID from the query parameters.
+        organization_id = request.query_params.get("organization_id")
+
+        if not organization_id:
+            return Response(
+                {"message": "organization_id is required."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Validate organization ID.
+        try:
+            organization_id = int(organization_id)
+        except (ValueError, TypeError):
+            return Response(
+                {"message": "Invalid organization_id."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Verify that the logged-in user belongs to this organization.
+        membership = OrganisationMembership.objects.filter(
+            user=request.user,
+            organization_id=organization_id,
+            status="active",
+            organization__approval_status="approved"
+        ).select_related(
+            "organization"
+        ).first()
+
+        if not membership:
+            raise PermissionDenied(
+                "You do not have access to this organization."
+            )
+
+        organization = membership.organization
+
+        # Check organization financial settings.
+        settings_record = OrganizationFinancialSettings.objects.filter(
+            organization=organization
+        ).first()
+
+        # Check active employees.
+        has_employees = OrganisationMembership.objects.filter(
+            organization=organization,
+            status="active"
+        ).exclude(
+            role__code="business-owner"
+        ).exists()
+
+        # Check active branches.
+        has_branches = Branch.objects.filter(
+            organization=organization,
+            is_active=True
+        ).exists()
+
+        # Check active departments.
+        has_departments = Department.objects.filter(
+            organization=organization,
+            is_active=True
+        ).exists()
+
+        # Check active financial accounts.
+        has_accounts = FinancialAccount.objects.filter(
+            organization=organization,
+            is_active=True
+        ).exists()
+
+        # Check opening balances.
+        has_opening_balance = OpeningBalance.objects.filter(
+            financial_account__organization=organization
+        ).exists()
+
+        # Check active revenue categories.
+        has_revenue_category = TransactionCategory.objects.filter(
+            organization=organization,
+            category_type="revenue",
+            is_active=True
+        ).exists()
+
+        # Check active expense categories.
+        has_expense_category = TransactionCategory.objects.filter(
+            organization=organization,
+            category_type="expense",
+            is_active=True
+        ).exists()
+
+        # Check for a successful financial import.
+        has_successful_import = FinancialImport.objects.filter(
+            organization=organization,
+            status="completed",
+            successful_rows__gt=0
+        ).exists()
+
+        # Build onboarding checklist.
+        checklist = [
+
+            {
+                "key": "organization_details",
+                "title": "Organisation name and business type",
+                "completed": bool(
+                    organization.name and organization.business_type
+                )
+            },
+
+            {
+                "key": "industry_country",
+                "title": "Industry and country",
+                "completed": bool(
+                    organization.industry and organization.country
+                )
+            },
+
+            {
+                "key": "currency_financial_year",
+                "title": "Base currency and financial year",
+                "completed": bool(
+                    organization.base_currency
+                    and organization.financial_year_start
+                )
+            },
+
+            {
+                "key": "timezone_reporting",
+                "title": "Time zone and reporting preferences",
+                "completed": bool(
+                    organization.timezone
+                    and settings_record
+                    and settings_record.report_frequency
+                    and settings_record.report_format
+                )
+            },
+
+            {
+                "key": "employees",
+                "title": "Employees",
+                "completed": has_employees
+            },
+
+            {
+                "key": "branches_departments",
+                "title": "Branches and departments",
+                "completed": has_branches and has_departments
+            },
+
+            {
+                "key": "organization_logo",
+                "title": "Organisation logo",
+                "completed": bool(organization.logo)
+            },
+
+            {
+                "key": "admin_finance_contact",
+                "title": "Primary administrator and finance contact",
+                "completed": bool(
+                    organization.primary_administrator_id
+                    and organization.finance_contact
+                )
+            },
+
+            {
+                "key": "financial_accounts",
+                "title": "Bank and cash accounts",
+                "completed": has_accounts
+            },
+
+            {
+                "key": "opening_balances",
+                "title": "Opening balances",
+                "completed": has_opening_balance
+            },
+
+            {
+                "key": "transaction_categories",
+                "title": "Revenue and expense categories",
+                "completed": (
+                    has_revenue_category
+                    and has_expense_category
+                )
+            },
+
+            {
+                "key": "payroll_payment_settings",
+                "title": "Payroll frequency and payment terms",
+                "completed": bool(
+                    settings_record
+                    and settings_record.payroll_frequency
+                    and settings_record.customer_payment_terms
+                    and settings_record.supplier_payment_terms
+                )
+            },
+
+            {
+                "key": "financial_import",
+                "title": "First successful financial import",
+                "completed": has_successful_import
+            }
+
+        ]
+
+        # Calculate onboarding progress.
+        total_items = len(checklist)
+
+        completed_items = sum(
+            1 for item in checklist
+            if item["completed"]
+        )
+
+        percentage = round(
+            (completed_items / total_items) * 100
+        ) if total_items else 0
+
+        # Return onboarding progress.
+        return Response(
+            {
+                "organization_id": organization.id,
+                "organization_name": organization.name,
+                "completed_items": completed_items,
+                "total_items": total_items,
+                "progress_percentage": percentage,
+                "checklist": checklist
             },
             status=status.HTTP_200_OK
         )

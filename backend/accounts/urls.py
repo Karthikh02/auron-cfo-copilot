@@ -10,6 +10,7 @@ from accounts.views import (
     EmployeeListView,
     EmployeeUpdateView,
     EmployeeStatusUpdateView,
+    OnboardingProgressView,
 )
 
 
@@ -70,5 +71,11 @@ urlpatterns = [
         EmployeeStatusUpdateView.as_view(),
         name="employee-status-update"
     ),
+
+    path(
+    "onboarding-progress/",
+    OnboardingProgressView.as_view(),
+    name="onboarding-progress"
+),
 
 ]
