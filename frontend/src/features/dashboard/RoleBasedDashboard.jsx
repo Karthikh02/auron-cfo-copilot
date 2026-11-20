@@ -48,8 +48,9 @@ function RoleBasedDashboard() {
   );
 
   const handleLogout = async () => {
+    const apiBaseUrl = (import.meta.env.VITE_API_URL || "http://localhost:8000/api").replace(/\/$/, "");
     try {
-      await fetch("http://localhost:8000/api/accounts/logout/", {
+      await fetch(`${apiBaseUrl}/accounts/logout/`, {
         method: "POST",
         credentials: "include",
       });
