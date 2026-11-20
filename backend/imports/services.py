@@ -18,6 +18,7 @@ from organizations.models import (
 )
 
 
+# Required columns in CSV and Excel files.
 REQUIRED_COLUMNS = [
     "transaction_date",
     "description",
@@ -28,6 +29,7 @@ REQUIRED_COLUMNS = [
 ]
 
 
+# Read CSV file.
 def read_csv_file(file):
     text_file = TextIOWrapper(file, encoding="utf-8-sig")
     reader = csv.DictReader(text_file)
@@ -41,32 +43,40 @@ def read_csv_file(file):
     return headers, list(reader)
 
 
+# Read Excel file.
 def read_excel_file(file):
-    workbook = load_workbook(file, read_only=True, data_only=True)
-    worksheet = workbook.active
-
-    rows = worksheet.iter_rows(values_only=True)
+    workbook = load_workbook(
+        file,
+        read_only=True,
+        data_only=True
+    )
 
     try:
-        header_row = next(rows)
-    except StopIteration:
-        raise ValueError("Excel file is empty.")
+        worksheet = workbook.active
+        rows = worksheet.iter_rows(values_only=True)
 
-    headers = [
-        str(value).strip().lower() if value is not None else ""
-        for value in header_row
-    ]
+        try:
+            header_row = next(rows)
+        except StopIteration:
+            raise ValueError("Excel file is empty.")
 
-    records = []
+        headers = [
+            str(value).strip().lower() if value is not None else ""
+            for value in header_row
+        ]
 
-    for row in rows:
-        records.append(dict(zip(headers, row)))
+        records = []
 
-    workbook.close()
+        for row in rows:
+            records.append(dict(zip(headers, row)))
 
-    return headers, records
+        return headers, records
+
+    finally:
+        workbook.close()
 
 
+# Convert transaction date into Python date format.
 def parse_transaction_date(value):
 
     if isinstance(value, datetime):
@@ -89,12 +99,49 @@ def parse_transaction_date(value):
                 str(value).strip(),
                 date_format
             ).date()
+
         except ValueError:
             continue
 
     raise ValueError("Invalid transaction date.")
 
 
+# Check whether a transaction already exists.
+def check_duplicate_transaction(
+    organization,
+    account,
+    transaction_date,
+    description,
+    amount,
+    transaction_type,
+    currency,
+    reference_number,
+):
+
+    existing_transactions = Transaction.objects.filter(
+        organization=organization,
+        financial_account=account,
+        transaction_date=transaction_date,
+        amount=amount,
+        transaction_type=transaction_type,
+        currency=currency,
+    )
+
+    # If reference number is available,
+    # use it to identify duplicate transactions.
+    if reference_number:
+        return existing_transactions.filter(
+            reference_number=reference_number
+        ).exists()
+
+    # If reference number is unavailable,
+    # compare transaction description also.
+    return existing_transactions.filter(
+        description__iexact=description
+    ).exists()
+
+
+# Process uploaded financial import.
 def process_financial_import(import_record):
 
     import_record.status = "processing"
@@ -107,6 +154,8 @@ def process_financial_import(import_record):
     errors = []
 
     try:
+
+        # Read uploaded file.
         with import_record.file.open("rb") as uploaded_file:
 
             if import_record.file_type == "csv":
@@ -118,8 +167,10 @@ def process_financial_import(import_record):
             else:
                 raise ValueError("Unsupported file type.")
 
+        # Validate required columns.
         missing_columns = [
-            column for column in REQUIRED_COLUMNS
+            column
+            for column in REQUIRED_COLUMNS
             if column not in headers
         ]
 
@@ -131,50 +182,79 @@ def process_financial_import(import_record):
 
         import_record.total_rows = len(records)
 
+        # Process each transaction row.
         for row_number, row in enumerate(records, start=2):
 
             try:
+
                 with transaction.atomic():
 
                     organization = import_record.organization
 
+                    # Validate transaction date.
                     transaction_date = parse_transaction_date(
                         row.get("transaction_date")
                     )
 
+                    # Validate description.
                     description = str(
                         row.get("description") or ""
                     ).strip()
 
                     if not description:
-                        raise ValueError("Description is required.")
+                        raise ValueError(
+                            "Description is required."
+                        )
 
-                    amount = Decimal(
-                        str(row.get("amount")).strip()
-                    )
+                    # Validate transaction amount.
+                    try:
+                        amount = Decimal(
+                            str(row.get("amount")).strip()
+                        )
+
+                    except (InvalidOperation, ValueError):
+                        raise ValueError(
+                            "Invalid transaction amount."
+                        )
 
                     if not amount.is_finite() or amount <= 0:
                         raise ValueError(
                             "Amount must be a positive number."
                         )
 
+                    # Validate transaction type.
                     transaction_type = str(
                         row.get("transaction_type") or ""
                     ).strip().lower()
 
-                    if transaction_type not in ["revenue", "expense"]:
+                    if transaction_type not in [
+                        "revenue",
+                        "expense"
+                    ]:
                         raise ValueError(
                             "Transaction type must be revenue or expense."
                         )
 
+                    # Validate currency.
                     currency = str(
                         row.get("currency") or ""
                     ).strip().upper()
 
                     if not currency:
-                        raise ValueError("Currency is required.")
+                        raise ValueError(
+                            "Currency is required."
+                        )
 
-                    account_id = int(row.get("financial_account_id"))
+                    # Validate financial account.
+                    try:
+                        account_id = int(
+                            row.get("financial_account_id")
+                        )
+
+                    except (TypeError, ValueError):
+                        raise ValueError(
+                            "Invalid financial account ID."
+                        )
 
                     account = FinancialAccount.objects.get(
                         id=account_id,
@@ -187,20 +267,24 @@ def process_financial_import(import_record):
                             "Currency does not match financial account."
                         )
 
+                    # Validate optional branch.
                     branch = None
                     branch_id = row.get("branch_id")
 
                     if branch_id not in [None, ""]:
+
                         branch = Branch.objects.get(
                             id=int(branch_id),
                             organization=organization,
                             is_active=True
                         )
 
+                    # Validate optional category.
                     category = None
                     category_id = row.get("category_id")
 
                     if category_id not in [None, ""]:
+
                         category = TransactionCategory.objects.get(
                             id=int(category_id),
                             organization=organization,
@@ -212,6 +296,29 @@ def process_financial_import(import_record):
                                 "Category type does not match transaction type."
                             )
 
+                    # Get optional reference number.
+                    reference_number = str(
+                        row.get("reference_number") or ""
+                    ).strip()
+
+                    # Check duplicate transaction.
+                    is_duplicate = check_duplicate_transaction(
+                        organization=organization,
+                        account=account,
+                        transaction_date=transaction_date,
+                        description=description,
+                        amount=amount,
+                        transaction_type=transaction_type,
+                        currency=currency,
+                        reference_number=reference_number,
+                    )
+
+                    if is_duplicate:
+                        raise ValueError(
+                            "Duplicate transaction detected."
+                        )
+
+                    # Create transaction.
                     Transaction.objects.create(
                         organization=organization,
                         branch=branch,
@@ -222,15 +329,14 @@ def process_financial_import(import_record):
                         description=description,
                         amount=amount,
                         currency=currency,
-                        reference_number=str(
-                            row.get("reference_number") or ""
-                        ).strip(),
+                        reference_number=reference_number,
                         source="import",
                     )
 
                 import_record.successful_rows += 1
 
             except Exception as exc:
+
                 import_record.failed_rows += 1
 
                 if len(errors) < 20:
@@ -238,6 +344,7 @@ def process_financial_import(import_record):
                         f"Row {row_number}: {str(exc)}"
                     )
 
+        # Update import status.
         import_record.status = (
             "completed"
             if import_record.successful_rows > 0
@@ -256,6 +363,7 @@ def process_financial_import(import_record):
         import_record.status = "failed"
         import_record.error_message = str(exc)
 
+    # Save final import results.
     import_record.save()
 
     return import_record

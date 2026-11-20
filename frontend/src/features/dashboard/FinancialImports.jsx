@@ -18,6 +18,8 @@ function FinancialImports() {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [previewRows, setPreviewRows] = useState([]);
+  const [historySearch, setHistorySearch] = useState("");
 
   useEffect(() => {
     if (!user) {
@@ -56,6 +58,7 @@ function FinancialImports() {
 
     if (!file) {
       setSelectedFile(null);
+      setPreviewRows([]);
       return;
     }
 
@@ -65,6 +68,7 @@ function FinancialImports() {
       setError("Only CSV and XLSX files are allowed.");
       event.target.value = "";
       setSelectedFile(null);
+      setPreviewRows([]);
       return;
     }
 
@@ -72,10 +76,24 @@ function FinancialImports() {
       setError("File size must not exceed 10 MB.");
       event.target.value = "";
       setSelectedFile(null);
+      setPreviewRows([]);
       return;
     }
 
     setSelectedFile(file);
+    setPreviewRows([]);
+
+    // Provide a small client-side preview for CSV files. XLSX parsing and
+    // authoritative validation are performed by the backend import service.
+    if (extension === "csv") {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const lines = String(reader.result || "").split(/\r?\n/).filter(Boolean).slice(0, 11);
+        setPreviewRows(lines.map((line) => line.split(",").map((value) => value.replace(/^"|"$/g, ""))));
+      };
+      reader.onerror = () => setError("Could not preview this CSV file.");
+      reader.readAsText(file);
+    }
   };
 
   const handleUpload = async (event) => {
@@ -114,6 +132,7 @@ function FinancialImports() {
       );
 
       setSelectedFile(null);
+      setPreviewRows([]);
 
       const fileInput = document.getElementById("financial-import-file");
       if (fileInput) {
@@ -241,7 +260,25 @@ function FinancialImports() {
               </p>
             </div>
 
-            <button
+            {previewRows.length > 0 && (
+            <div className="financial-section import-preview-section">
+              <h3>CSV preview · first 10 rows</h3>
+              <div className="financial-table-wrapper">
+                <table className="financial-table">
+                  <tbody>
+                    {previewRows.map((row, rowIndex) => (
+                      <tr key={rowIndex}>
+                        {row.map((cell, cellIndex) => rowIndex === 0 ? <th key={cellIndex}>{cell}</th> : <td key={cellIndex}>{cell}</td>)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <small>Preview only. Server validation, duplicate detection and account ownership checks happen during import processing.</small>
+            </div>
+          )}
+
+          <button
               type="submit"
               className="financial-primary-btn"
               disabled={uploading || !selectedFile}
@@ -280,9 +317,17 @@ function FinancialImports() {
             </button>
           </div>
 
+          <input
+            className="import-history-search"
+            type="search"
+            placeholder="Search import file names or statuses..."
+            value={historySearch}
+            onChange={(event) => setHistorySearch(event.target.value)}
+          />
+
           {loading ? (
             <p>Loading import history...</p>
-          ) : imports.length === 0 ? (
+          ) : imports.filter((item) => `${item.file || ""} ${item.status || ""}`.toLowerCase().includes(historySearch.toLowerCase())).length === 0 ? (
             <p>No financial imports found.</p>
           ) : (
             <div className="financial-table-wrapper">
@@ -300,7 +345,7 @@ function FinancialImports() {
                 </thead>
 
                 <tbody>
-                  {imports.map((item) => (
+                  {imports.filter((item) => `${item.file || ""} ${item.status || ""}`.toLowerCase().includes(historySearch.toLowerCase())).map((item) => (
                     <tr key={item.id}>
                       <td>
                         {item.file

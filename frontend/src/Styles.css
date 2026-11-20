@@ -2888,7 +2888,6 @@ body {
   }
 }
 
-
 /* =========================================
    TRANSACTIONS MANAGEMENT PAGE
 ========================================= */
@@ -3307,8 +3306,11 @@ body {
   flex-wrap: wrap;
 }
 
+/* Common button formatting */
+
 .transaction-edit-btn,
-.transaction-review-btn {
+.transaction-review-btn,
+.transaction-delete-btn {
   padding: 7px 9px;
   border: none;
   border-radius: 5px;
@@ -3316,7 +3318,10 @@ body {
   font-weight: 650;
   cursor: pointer;
   white-space: nowrap;
+  transition: background 0.2s ease;
 }
+
+/* Edit button */
 
 .transaction-edit-btn {
   background: #edf2ff;
@@ -3327,6 +3332,8 @@ body {
   background: #dfe7ff;
 }
 
+/* Review button */
+
 .transaction-review-btn {
   background: #eaf7ef;
   color: #24814b;
@@ -3334,6 +3341,22 @@ body {
 
 .transaction-review-btn:hover {
   background: #d8f0e1;
+}
+
+/* Delete button */
+
+.transaction-delete-btn {
+  background: #fff0ed;
+  color: #d64545;
+}
+
+.transaction-delete-btn:hover {
+  background: #ffe0dc;
+}
+
+.transaction-delete-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 /* Empty state */
@@ -5120,5 +5143,110 @@ body {
 
   .financial-section {
     padding: 16px;
+  }
+}
+
+
+
+/* Financial import preview additions */
+.import-preview-section { margin-top: 18px; padding: 14px; border: 1px solid #e6ebf3; border-radius: 10px; background: #fbfcff; }
+.import-preview-section h3 { margin: 0 0 12px; color: #253653; font-size: 14px; }
+.import-preview-section small { display: block; margin-top: 10px; color: #78849a; font-size: 11px; }
+.import-history-search { width: min(100%, 360px); min-height: 40px; margin: 12px 0; padding: 9px 12px; border: 1px solid #dfe5ef; border-radius: 8px; }
+
+/* =========================================
+   ROLE DASHBOARD - SELF-CONTAINED COMPONENT STYLES
+   Keep these rules scoped so the Business Owner
+   dashboard remains unchanged.
+========================================= */
+
+.role-dashboard .dashboard-eyebrow {
+  display: inline-block;
+  color: #71809a;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 1.1px;
+}
+
+.role-dashboard .dashboard-section-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 17px;
+}
+
+.role-dashboard .dashboard-section-heading h2 {
+  margin-top: 6px;
+  color: #263650;
+  font-size: 19px;
+  font-weight: 750;
+}
+
+.role-dashboard .dashboard-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 17px;
+}
+
+.role-dashboard .dashboard-stat-card {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid #e7ebf2;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 3px 12px rgba(30, 50, 90, 0.035);
+}
+
+.role-dashboard .dashboard-stat-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #8792a6;
+  font-size: 12px;
+}
+
+.role-dashboard .dashboard-stat-icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  place-items: center;
+  border-radius: 9px;
+  background: #edf2ff;
+  font-size: 17px;
+}
+
+.role-dashboard .dashboard-stat-card h3 {
+  margin: 15px 0 6px;
+  color: #263650;
+  font-size: 25px;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+
+.role-dashboard .dashboard-stat-card p {
+  color: #8792a6;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* Tablet */
+@media (max-width: 850px) {
+  .role-dashboard .dashboard-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Mobile */
+@media (max-width: 560px) {
+  .role-dashboard .dashboard-summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .role-dashboard .dashboard-section-heading {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }

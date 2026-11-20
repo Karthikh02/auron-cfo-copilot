@@ -33,6 +33,7 @@ function Transactions() {
   const [filterType, setFilterType] = useState("all");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -207,6 +208,7 @@ function Transactions() {
       }
 
       resetForm();
+
       setSuccess(
         isEditing
           ? "Transaction updated successfully."
@@ -235,6 +237,37 @@ function Transactions() {
       await fetchTransactions();
     } catch (err) {
       setError(err.message || "Failed to review transaction.");
+    }
+  };
+
+  // Delete transaction
+  const handleDelete = async (transactionId) => {
+    const confirmDelete = window.confirm(
+      "Are you sure you want to delete this transaction?"
+    );
+
+    if (!confirmDelete) return;
+
+    setError("");
+    setSuccess("");
+    setDeletingId(transactionId);
+
+    try {
+      await apiRequest(`/transactions/${transactionId}/`, {
+        method: "DELETE",
+      });
+
+      setSuccess("Transaction deleted successfully.");
+
+      if (editingId === transactionId) {
+        resetForm();
+      }
+
+      await fetchTransactions();
+    } catch (err) {
+      setError(err.message || "Failed to delete transaction.");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -668,6 +701,15 @@ function Transactions() {
                             onClick={() => handleEdit(item)}
                           >
                             Edit
+                          </button>
+
+                          <button
+                            type="button"
+                            className="transaction-delete-btn"
+                            onClick={() => handleDelete(item.id)}
+                            disabled={deletingId === item.id}
+                          >
+                            {deletingId === item.id ? "Deleting..." : "Delete"}
                           </button>
 
                           {item.review_status === "pending" && (

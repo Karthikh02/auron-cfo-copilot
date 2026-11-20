@@ -29,6 +29,7 @@ import Departments from "./features/dashboard/Departments";
 import InviteEmployees from "./features/dashboard/InviteEmployees";
 import Employees from "./features/dashboard/Employees";
 import FinancialImports from "./features/dashboard/FinancialImports";
+import FinanceModule from "./features/dashboard/FinanceModule";
 
 // Authentication protection
 function RequireAuth({ children }) {
@@ -237,6 +238,16 @@ function App() {
             </RequireAuth>
           }
         />
+
+        {/* Additional MVP financial modules. These screens use illustrative frontend data until their backend APIs are connected. */}
+        {[
+          "/financial-overview", "/bank-accounts", "/revenue", "/expenses",
+          "/receivables", "/payables", "/payroll", "/cash-forecast",
+          "/budgets", "/financial-health", "/simulator", "/ai-assistant",
+          "/alerts", "/reports", "/subscription", "/onboarding",
+        ].map((path) => (
+          <Route key={path} path={path} element={<RequireAuth><FinanceModule /></RequireAuth>} />
+        ))}
 
         {/* Unknown routes */}
         <Route

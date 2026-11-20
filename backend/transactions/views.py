@@ -1,9 +1,12 @@
 
 from django.utils import timezone
+from django.db.models import Q
 
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.generics import get_object_or_404
+from django.utils.dateparse import parse_date
 
 from transactions.models import (
     Transaction,
@@ -21,7 +24,6 @@ class TransactionListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
 
-        # Find organisations where the user has permission to view transactions.
         memberships = OrganisationMembership.objects.filter(
             user=self.request.user,
             status="active",
@@ -40,9 +42,124 @@ class TransactionListCreateView(generics.ListCreateAPIView):
                     membership.organization_id
                 )
 
-        return Transaction.objects.filter(
+        queryset = Transaction.objects.filter(
             organization_id__in=allowed_organization_ids
+        ).select_related(
+            "organization",
+            "branch",
+            "financial_account",
+            "category",
+            "reviewed_by",
         ).order_by("-transaction_date", "-created_at")
+
+        # Filter by organization.
+        organization_id = self.request.query_params.get(
+            "organization_id"
+        )
+
+        if organization_id:
+            queryset = queryset.filter(
+                organization_id=organization_id
+            )
+
+        # Search by description or reference number.
+        search = self.request.query_params.get("search")
+
+        if search:
+            queryset = queryset.filter(
+                Q(description__icontains=search)
+                | Q(reference_number__icontains=search)
+            )
+
+        # Filter by transaction type.
+        transaction_type = self.request.query_params.get(
+            "transaction_type"
+        )
+
+        if transaction_type:
+            if transaction_type not in ["revenue", "expense"]:
+                raise ValidationError(
+                    "Invalid transaction type."
+                )
+
+            queryset = queryset.filter(
+                transaction_type=transaction_type
+            )
+
+        # Filter by category.
+        category_id = self.request.query_params.get(
+            "category_id"
+        )
+
+        if category_id:
+            if not category_id.isdigit():
+                raise ValidationError("Invalid category ID.")
+
+            queryset = queryset.filter(
+                category_id=category_id
+            )
+
+        # Filter by financial account.
+        account_id = self.request.query_params.get(
+            "financial_account_id"
+        )
+
+        if account_id:
+            if not account_id.isdigit():
+                raise ValidationError(
+                    "Invalid financial account ID."
+                )
+
+            queryset = queryset.filter(
+                financial_account_id=account_id
+            )
+
+        # Filter by start date.
+        date_from = self.request.query_params.get("date_from")
+
+        if date_from:
+            parsed_date = parse_date(date_from)
+
+            if not parsed_date:
+                raise ValidationError(
+                    "Invalid date_from. Use YYYY-MM-DD."
+                )
+
+            queryset = queryset.filter(
+                transaction_date__gte=parsed_date
+            )
+
+        # Filter by end date.
+        date_to = self.request.query_params.get("date_to")
+
+        if date_to:
+            parsed_date = parse_date(date_to)
+
+            if not parsed_date:
+                raise ValidationError(
+                    "Invalid date_to. Use YYYY-MM-DD."
+                )
+
+            queryset = queryset.filter(
+                transaction_date__lte=parsed_date
+            )
+
+        # Filter by review status.
+        review_status = self.request.query_params.get(
+            "review_status"
+        )
+
+        if review_status:
+            if review_status not in ["pending", "reviewed"]:
+                raise ValidationError(
+                    "Invalid review status."
+                )
+
+            queryset = queryset.filter(
+                review_status=review_status
+            )
+
+        return queryset
 
     def perform_create(self, serializer):
 
@@ -65,12 +182,10 @@ class TransactionListCreateView(generics.ListCreateAPIView):
         serializer.save(source="manual")
 
 
-class TransactionDetailView(generics.RetrieveUpdateAPIView):
+class TransactionDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     serializer_class = TransactionSerializer
     permission_classes = [permissions.IsAuthenticated]
-
-    http_method_names = ["get", "put", "patch", "head", "options"]
 
     def get_queryset(self):
 
@@ -94,6 +209,11 @@ class TransactionDetailView(generics.RetrieveUpdateAPIView):
 
         return Transaction.objects.filter(
             organization_id__in=allowed_organization_ids
+        ).select_related(
+            "organization",
+            "branch",
+            "financial_account",
+            "category",
         ).distinct()
 
     def perform_update(self, serializer):
@@ -118,6 +238,7 @@ class TransactionDetailView(generics.RetrieveUpdateAPIView):
 
         updated_transaction = serializer.save()
 
+        # Save category change history.
         if old_category != new_category:
 
             TransactionCategoryHistory.objects.create(
@@ -134,6 +255,19 @@ class TransactionDetailView(generics.RetrieveUpdateAPIView):
                 changed_by=self.request.user,
                 reason="Category updated"
             )
+
+    def perform_destroy(self, instance):
+
+        if not has_organisation_permission(
+            self.request.user,
+            instance.organization,
+            "transactions.delete_transaction"
+        ):
+            raise PermissionDenied(
+                "You do not have permission to delete transactions."
+            )
+
+        instance.delete()
 
 
 class TransactionMarkReviewedView(generics.GenericAPIView):
@@ -167,19 +301,19 @@ class TransactionMarkReviewedView(generics.GenericAPIView):
 
     def post(self, request, *args, **kwargs):
 
-        transaction = generics.get_object_or_404(
+        transaction = get_object_or_404(
             self.get_queryset(),
             pk=kwargs["pk"]
         )
 
         if not has_organisation_permission(
-        request.user,
-        transaction.organization,
-        "transactions.review_transaction"
-    ):
-         raise PermissionDenied(
-            "You do not have permission to review transactions."
-        )
+            request.user,
+            transaction.organization,
+            "transactions.review_transaction"
+        ):
+            raise PermissionDenied(
+                "You do not have permission to review transactions."
+            )
 
         transaction.review_status = "reviewed"
         transaction.reviewed_by = request.user
