@@ -1,4 +1,3 @@
-
 import csv
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -11,6 +10,10 @@ from openpyxl import load_workbook
 
 from imports.models import FinancialImport
 from transactions.models import Transaction
+from transactions.de_bridge import (
+    resolve_import_category,
+    build_import_quality_report,
+)
 from organizations.models import (
     FinancialAccount,
     Branch,
@@ -152,6 +155,9 @@ def process_financial_import(import_record):
     import_record.save()
 
     errors = []
+    valid_de_records = []
+    invalid_de_records = []
+    exact_duplicates = []
 
     try:
 
@@ -279,7 +285,7 @@ def process_financial_import(import_record):
                             is_active=True
                         )
 
-                    # Validate optional category.
+                    # Validate optional category or match optional category_name.
                     category = None
                     category_id = row.get("category_id")
 
@@ -294,6 +300,27 @@ def process_financial_import(import_record):
                         if category.category_type != transaction_type:
                             raise ValueError(
                                 "Category type does not match transaction type."
+                            )
+                    else:
+                        raw_cat_name = str(
+                            row.get("category_name") or ""
+                        ).strip()
+                        if raw_cat_name:
+                            category = TransactionCategory.objects.filter(
+                                organization=organization,
+                                category_type=transaction_type,
+                                is_active=True,
+                                name__iexact=raw_cat_name,
+                            ).first()
+
+                        # Auto-suggest active category via DE categoriser if still unset.
+                        if category is None:
+                            category = resolve_import_category(
+                                organization=organization,
+                                description=description,
+                                transaction_type=transaction_type,
+                                amount=amount,
+                                existing_category=None,
                             )
 
                     # Get optional reference number.
@@ -314,6 +341,11 @@ def process_financial_import(import_record):
                     )
 
                     if is_duplicate:
+                        exact_duplicates.append({
+                            "row_number": row_number,
+                            "description": description,
+                            "amount": str(amount),
+                        })
                         raise ValueError(
                             "Duplicate transaction detected."
                         )
@@ -333,16 +365,42 @@ def process_financial_import(import_record):
                         source="import",
                     )
 
+                    valid_de_records.append({
+                        "row_number": row_number,
+                        "transaction_date": str(transaction_date),
+                        "description": description,
+                        "amount_in": str(amount) if transaction_type == "revenue" else "0.00",
+                        "amount_out": str(amount) if transaction_type == "expense" else "0.00",
+                        "category": category.name if category else "",
+                        "needs_review": category is None,
+                    })
+
                 import_record.successful_rows += 1
 
             except Exception as exc:
 
                 import_record.failed_rows += 1
+                invalid_de_records.append({
+                    "row_number": row_number,
+                    "error": str(exc),
+                })
 
                 if len(errors) < 20:
                     errors.append(
                         f"Row {row_number}: {str(exc)}"
                     )
+
+        # Compute DE quality report for observability/logging.
+        try:
+            _quality_report = build_import_quality_report(
+                organisation_id=str(import_record.organization_id),
+                valid_records=valid_de_records,
+                invalid_records=invalid_de_records,
+                exact_duplicates=exact_duplicates,
+            )
+            import_record._de_quality_report = _quality_report
+        except Exception:
+            pass
 
         # Update import status.
         import_record.status = (

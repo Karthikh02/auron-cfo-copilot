@@ -4,6 +4,7 @@ from transactions.views import (
     TransactionListCreateView,
     TransactionDetailView,
     TransactionMarkReviewedView,
+    TransactionAnalyticsView,
 )
 
 urlpatterns = [
@@ -11,6 +12,11 @@ urlpatterns = [
         "",
         TransactionListCreateView.as_view(),
         name="transaction-list-create"
+    ),
+    path(
+        "analytics/",
+        TransactionAnalyticsView.as_view(),
+        name="transaction-analytics"
     ),
     path(
         "<int:pk>/",

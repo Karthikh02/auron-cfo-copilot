@@ -1,0 +1,273 @@
+{
+  "organisation_id": "ORG-ALPHA-AURON",
+  "cash_summary": [
+    {
+      "period": "2026-12",
+      "total_inflow": "730000.00",
+      "total_outflow": "130000.00",
+      "operating_inflow": "730000.00",
+      "operating_outflow": "130000.00",
+      "non_operating_net": "0.00",
+      "net_cash_movement": "600000.00"
+    }
+  ],
+  "ar_ageing": {
+    "as_of_date": "2026-12-15",
+    "total_outstanding": "380000.00",
+    "ageing_buckets": {
+      "not_yet_due": "180000.00",
+      "1_to_30_days": "200000.00",
+      "31_to_60_days": "0.00",
+      "61_to_90_days": "0.00",
+      "above_90_days": "0.00"
+    },
+    "concentration": [
+      {
+        "entity": "Acme Corp",
+        "outstanding_amount": "200000.00",
+        "concentration_pct": "52.63"
+      },
+      {
+        "entity": "Nova Retail",
+        "outstanding_amount": "180000.00",
+        "concentration_pct": "47.37"
+      }
+    ]
+  },
+  "ap_ageing": {
+    "as_of_date": "2026-12-15",
+    "total_outstanding": "63000.00",
+    "ageing_buckets": {
+      "not_yet_due": "63000.00",
+      "1_to_30_days": "0.00",
+      "31_to_60_days": "0.00",
+      "61_to_90_days": "0.00",
+      "above_90_days": "0.00"
+    },
+    "concentration": [
+      {
+        "entity": "AWS India",
+        "outstanding_amount": "45000.00",
+        "concentration_pct": "71.43"
+      },
+      {
+        "entity": "RazorpayX",
+        "outstanding_amount": "18000.00",
+        "concentration_pct": "28.57"
+      }
+    ]
+  },
+  "forecast_30d": {
+    "data_label": "Estimated/Forecasted",
+    "forecast_window_days": 30,
+    "period_start": "2026-12-01",
+    "period_end": "2026-12-31",
+    "opening_cash": "200000.00",
+    "expected_inflows": "380000.00",
+    "expected_outflows": "313000.00",
+    "outflow_breakdown": {
+      "payroll": "250000.00",
+      "suppliers": "63000.00",
+      "other_expenses": "0.00"
+    },
+    "projected_closing_cash": "267000.00",
+    "lowest_projected_balance": "200000.00",
+    "lowest_balance_date": "2026-12-01",
+    "negative_cash_dates": [],
+    "assumptions": {
+      "collection_multiplier": "1.00",
+      "collection_delay_days": 0,
+      "payroll_multiplier": "1.00",
+      "additional_expense": "0.00",
+      "note": "Projected balance depends on expected collections arriving within the forecast window and is not guaranteed cash."
+    },
+    "daily_timeline": [
+      {
+        "date": "2026-12-01",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "200000.00"
+      },
+      {
+        "date": "2026-12-02",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "200000.00"
+      },
+      {
+        "date": "2026-12-03",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "200000.00"
+      },
+      {
+        "date": "2026-12-04",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "200000.00"
+      },
+      {
+        "date": "2026-12-05",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "200000.00"
+      },
+      {
+        "date": "2026-12-06",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "200000.00"
+      },
+      {
+        "date": "2026-12-07",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "200000.00"
+      },
+      {
+        "date": "2026-12-08",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "200000.00"
+      },
+      {
+        "date": "2026-12-09",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "200000.00"
+      },
+      {
+        "date": "2026-12-10",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "200000.00"
+      },
+      {
+        "date": "2026-12-11",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "200000.00"
+      },
+      {
+        "date": "2026-12-12",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "200000.00"
+      },
+      {
+        "date": "2026-12-13",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "200000.00"
+      },
+      {
+        "date": "2026-12-14",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "200000.00"
+      },
+      {
+        "date": "2026-12-15",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "200000.00"
+      },
+      {
+        "date": "2026-12-16",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "200000.00"
+      },
+      {
+        "date": "2026-12-17",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "200000.00"
+      },
+      {
+        "date": "2026-12-18",
+        "inflows": "200000.00",
+        "outflows": "0.00",
+        "closing_balance": "400000.00"
+      },
+      {
+        "date": "2026-12-19",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "400000.00"
+      },
+      {
+        "date": "2026-12-20",
+        "inflows": "0.00",
+        "outflows": "45000.00",
+        "closing_balance": "355000.00"
+      },
+      {
+        "date": "2026-12-21",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "355000.00"
+      },
+      {
+        "date": "2026-12-22",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "355000.00"
+      },
+      {
+        "date": "2026-12-23",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "355000.00"
+      },
+      {
+        "date": "2026-12-24",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "355000.00"
+      },
+      {
+        "date": "2026-12-25",
+        "inflows": "180000.00",
+        "outflows": "0.00",
+        "closing_balance": "535000.00"
+      },
+      {
+        "date": "2026-12-26",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "535000.00"
+      },
+      {
+        "date": "2026-12-27",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "535000.00"
+      },
+      {
+        "date": "2026-12-28",
+        "inflows": "0.00",
+        "outflows": "18000.00",
+        "closing_balance": "517000.00"
+      },
+      {
+        "date": "2026-12-29",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "517000.00"
+      },
+      {
+        "date": "2026-12-30",
+        "inflows": "0.00",
+        "outflows": "250000.00",
+        "closing_balance": "267000.00"
+      },
+      {
+        "date": "2026-12-31",
+        "inflows": "0.00",
+        "outflows": "0.00",
+        "closing_balance": "267000.00"
+      }
+    ]
+  }
+}

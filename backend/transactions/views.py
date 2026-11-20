@@ -338,3 +338,35 @@ class TransactionMarkReviewedView(generics.GenericAPIView):
             },
             status=status.HTTP_200_OK
         )
+from transactions.de_bridge import get_user_transaction_analytics
+
+
+class TransactionAnalyticsView(generics.GenericAPIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, *args, **kwargs):
+        organization_id_raw = request.query_params.get("organization_id")
+        organization_id = None
+        if organization_id_raw:
+            if not organization_id_raw.isdigit():
+                raise ValidationError("Invalid organization ID.")
+            organization_id = int(organization_id_raw)
+
+        period = request.query_params.get("period", "monthly")
+        if period not in ["daily", "weekly", "monthly"]:
+            raise ValidationError("Invalid period. Use daily, weekly, or monthly.")
+
+        horizon_raw = request.query_params.get("horizon_days", "30")
+        if not horizon_raw.isdigit():
+            raise ValidationError("Invalid horizon_days.")
+        horizon_days = int(horizon_raw)
+        if horizon_days < 1 or horizon_days > 365:
+            raise ValidationError("horizon_days must be between 1 and 365.")
+
+        payload = get_user_transaction_analytics(
+            user=request.user,
+            organization_id=organization_id,
+            period=period,
+            horizon_days=horizon_days,
+        )
+        return Response(payload, status=status.HTTP_200_OK)
