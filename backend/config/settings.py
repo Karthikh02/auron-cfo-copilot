@@ -239,8 +239,6 @@ MEDIA_ROOT = BASE_DIR / "media"
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-<<<<<<< HEAD
-
 # --------------------------------------------------
 # CORS CONFIGURATION
 # --------------------------------------------------
@@ -249,19 +247,14 @@ CORS_ALLOWED_ORIGINS = [
     u.strip()
     for u in os.getenv(
         "CORS_ALLOWED_ORIGINS",
-        "http://localhost:5173"
+        "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173"
     ).split(",")
     if u.strip()
 ]
-=======
-CORS_ALLOWED_ORIGINS = [u.strip() for u in os.getenv("CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173").split(",") if u.strip()]
->>>>>>> 37777d8c0d0663aa663aa5f94d2dccc823154411
 
 CORS_ALLOW_CREDENTIALS = True
 from corsheaders.defaults import default_headers
 CORS_ALLOW_HEADERS = list(default_headers) + ["x-organisation-id", "x-organization-id"]
-
-<<<<<<< HEAD
 
 # --------------------------------------------------
 # CSRF CONFIGURATION
@@ -271,10 +264,7 @@ CSRF_TRUSTED_ORIGINS = [
     u.strip()
     for u in os.getenv(
         "CSRF_TRUSTED_ORIGINS",
-        "http://localhost:5173"
+        "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173"
     ).split(",")
     if u.strip()
 ]
-=======
-CSRF_TRUSTED_ORIGINS = [u.strip() for u in os.getenv("CSRF_TRUSTED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173").split(",") if u.strip()]
->>>>>>> 37777d8c0d0663aa663aa5f94d2dccc823154411
