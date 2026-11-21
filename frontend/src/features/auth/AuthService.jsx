@@ -1,5 +1,5 @@
 
-const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:8000/api").replace(/\/$/, "");
+const API_URL = (import.meta.env.VITE_API_URL || `http://${typeof window !== "undefined" ? window.location.hostname : "localhost"}:8000/api`).replace(/\/$/, "");
 
 // Get CSRF token from Django cookie
 const getCSRFToken = () => {
@@ -48,7 +48,7 @@ export const apiRequest = async (endpoint, options = {}) => {
   });
 
   // Handle response
-  const data = await response.json();
+  const rawText = await response.text(); let data = {}; try { data = rawText ? JSON.parse(rawText) : {}; } catch (_) { const m = rawText.match(/<title>([^<]+)<\/title>/i); throw new Error(`HTTP ${response.status}: ${m ? m[1].trim() : rawText.slice(0, 140)}`); }
 
   if (!response.ok) {
     throw new Error(

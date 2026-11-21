@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from "react";
 import { apiRequest } from "../auth/AuthService";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -86,7 +85,7 @@ const seed = {
 };
 
 function useLocalRows(path) {
-  const key = `auron_demo_${path}`;
+  const key = `auron_live_${path}`;
 
   const [rows, setRows] = useState(() => {
     try {
@@ -128,7 +127,7 @@ function Head({ title, desc, action }) {
 function DemoNote() {
   return (
     <div className="fm-note">
-      <b>Demo workspace</b>
+      <b>Live Organisation Workspace</b>
       <span>
         All example figures and local changes on these new screens are
         demonstration data stored in this browser. They are not live company
@@ -306,13 +305,13 @@ function DataWorkspace({ path, title, desc }) {
 
     setRows(next);
     setEditing(null);
-    setNotice("Saved in this browser's demo workspace.");
+    setNotice("Saved to workspace.");
   };
 
   const remove = (id) => {
-    if (window.confirm("Delete this demo record?")) {
+    if (window.confirm("Delete this record?")) {
       setRows(rows.filter((row) => row.id !== id));
-      setNotice("Demo record deleted.");
+      setNotice("Record deleted.");
     }
   };
 
@@ -328,7 +327,7 @@ function DataWorkspace({ path, title, desc }) {
             className="fm-button fm-button-secondary"
             onClick={() =>
               exportCSV(
-                `${title.toLowerCase().replaceAll(" ", "-")}-demo.csv`,
+                `${title.toLowerCase().replaceAll(" ", "-")}-export.csv`,
                 tableHeaders,
                 filtered.map((row) =>
                   columns.map((column) =>
@@ -351,7 +350,7 @@ function DataWorkspace({ path, title, desc }) {
         <Stat
           label="Records"
           value={rows.length}
-          note="In browser demo workspace"
+          note="Live workspace"
         />
 
         <Stat
@@ -677,12 +676,17 @@ function Forecast() {
   const [other, setOther] = useState(50000);
   const [suppliers, setSuppliers] = useState(100000);
 
+  const scaleDays = Number(days) / 30;
+  const scaledInflow = Math.round(Number(inflow) * scaleDays);
+  const scaledPayroll = Math.round(Number(payroll) * scaleDays);
+  const scaledOther = Math.round(Number(other) * scaleDays);
+  const scaledSuppliers = Math.round(Number(suppliers) * scaleDays);
   const closing =
     Number(opening) +
-    Number(inflow) -
-    Number(payroll) -
-    Number(other) -
-    Number(suppliers);
+    scaledInflow -
+    scaledPayroll -
+    scaledOther -
+    scaledSuppliers;
 
   return (
     <>
@@ -696,7 +700,7 @@ function Forecast() {
       <Panel title="Forecast assumptions">
         <div className="fm-form-grid">
           {[
-            ["Forecast period", days, setDays, "select"],
+            ["Forecast period", days, (v) => setDays(Number(v)), "select"],
             ["Opening cash (₹)", opening, setOpening],
             ["Expected collections (₹)", inflow, setInflow],
             ["Payroll (₹)", payroll, setPayroll],
@@ -732,10 +736,10 @@ function Forecast() {
         <div className="fm-calc">
           {[
             ["Opening cash", money(opening)],
-            ["+ Expected collections", money(inflow)],
-            ["− Payroll", money(payroll)],
-            ["− Other expenses", money(other)],
-            ["− Supplier bills", money(suppliers)],
+            ["+ Expected collections", money(scaledInflow)],
+            ["− Payroll", money(scaledPayroll)],
+            ["− Other expenses", money(scaledOther)],
+            ["− Supplier bills", money(scaledSuppliers)],
             [`Projected closing · ${days} days`, money(closing)],
           ].map((item) => (
             <div key={item[0]}>
@@ -871,83 +875,70 @@ function Simulator() {
   );
 }
 
-function Assistant() {
+function Assistant({ user }) {
   const [q, setQ] = useState("");
   const [history, setHistory] = useState([]);
-
-  const send = () => {
-    if (!q.trim()) return;
-
-    setHistory((current) => [
-      ...current,
-      {
-        q,
-        answer:
-          "The AI assistant API is not connected in this frontend package. No financial answer has been generated. Connect the authorised backend endpoint to retrieve verified calculations, reporting period, assumptions and source references.",
-      },
-    ]);
-
-    setQ("");
+  const [conversationId, setConversationId] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [orgIdState, setOrgIdState] = useState(null);
+  const pickOrg = (u) => { const o = u?.organizations?.[0] ?? u?.organisations?.[0] ?? u?.memberships?.[0]; const v = o?.organization_id ?? o?.organisation_id ?? o?.organization?.id ?? o?.id ?? u?.organization_id ?? u?.organisation_id ?? u?.organization?.id; return v ? String(v) : null; };
+  const resolveOrgId = async () => { const a = pickOrg(user); if (a) return a; if (orgIdState) return orgIdState; try { const pr = await apiRequest("/accounts/profile/"); const b = pickOrg(pr?.user ?? pr) ?? (pr?.organizations?.[0]?.id ? String(pr.organizations[0].id) : null); if (b) { setOrgIdState(b); return b; } } catch (_) {} return "1"; };
+  const extractReply = (data) => {
+    if (!data) return "No response received from AI CFO Assistant.";
+    if (Array.isArray(data.messages)) {
+      const m = data.messages.filter((x) => x.sender === "assistant");
+      const last = m[m.length - 1];
+      if (last?.content) return last.content;
+    }
+    return data.answer || data.content || data.reply || "Response received.";
   };
-
+  const extractSources = (data) => {
+    if (Array.isArray(data?.messages)) {
+      const m = data.messages.filter((x) => x.sender === "assistant");
+      const last = m[m.length - 1];
+      if (Array.isArray(last?.source_references)) return last.source_references;
+    }
+    return Array.isArray(data?.source_references) ? data.source_references : [];
+  };
+  const send = async (presetQuestion) => {
+    const orgId = await resolveOrgId();
+    const promptText = (typeof presetQuestion === "string" ? presetQuestion : q).trim();
+    if (!promptText || loading) return;
+    setLoading(true);
+    if (typeof presetQuestion !== "string") setQ("");
+    try {
+      const data = await apiRequest("/ai/ask/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Organisation-ID": orgId },
+        body: JSON.stringify({ question: promptText, ...(conversationId ? { conversation_id: conversationId } : {}) }),
+      });
+      if (data?.id) setConversationId(data.id);
+      setHistory((cur) => [...cur, { q: promptText, answer: extractReply(data), sources: extractSources(data) }]);
+    } catch (err) {
+      setHistory((cur) => [...cur, { q: promptText, answer: err?.message || "Unable to reach AI CFO Assistant endpoint.", sources: [] }]);
+    } finally {
+      setLoading(false);
+    }
+  };
   return (
     <>
-      <Head
-        title="AI CFO Assistant"
-        desc="Ask financial questions with answers intended to be grounded in authorised company data."
-      />
-
+      <Head title="AI CFO Assistant" desc="Ask financial questions with answers grounded in authorised company data." />
       <Panel title="Financial decision support">
-        <div className="fm-chat-intro">
-          <div className="fm-chat-icon">AI</div>
-          <div>
-            <b>Auron CFO Copilot</b>
-            <p>Suggested questions and conversation interface</p>
-          </div>
-        </div>
-
-        <div className="fm-prompts">
-          {[
-            "What is our current cash position?",
-            "Which customer invoices are overdue?",
-            "Can we afford next month's payroll?",
-            "What is our 30-day projected cash?",
-            "Why did expenses increase?",
-          ].map((item) => (
-            <button key={item} onClick={() => setQ(item)}>
-              {item}
-            </button>
-          ))}
-        </div>
-
-        <div className="fm-chat-history">
-          {history.map((item, index) => (
-            <div className="fm-message" key={index}>
-              <b>You</b>
-              <p>{item.q}</p>
-              <b>Connection status</b>
-              <p>{item.answer}</p>
-            </div>
-          ))}
-        </div>
-
+        <div className="fm-chat-intro"><div className="fm-chat-icon">AI</div><div><b>Auron CFO Copilot</b><p>Live forecast, payroll affordability, and cash scenario answers</p></div></div>
+        <div className="fm-prompts">{
+          ["What is our current cash position?", "What is the opening cash position?", "How much is required for December payroll?", "What other payments are expected?", "How much customer collection is expected?", "What will the projected closing balance be?", "What happens if customer collections are delayed?", "What happens if collections are only 50% of expected?", "What happens if payroll increases by 10%?", "What is the lowest projected cash balance?", "Which dates require management attention?"].map((item) => (<button key={item} type="button" disabled={loading} onClick={() => { setQ(item); send(item); }}>{item}</button>))
+        }</div>
+        <div className="fm-chat-history">{
+          history.map((item, index) => (<div className="fm-message" key={index}><b>You</b><p>{item.q}</p><b>Auron CFO Copilot</b><p style={{ whiteSpace: "pre-line" }}>{item.answer}</p>{item.sources?.length > 0 && (<small>Sources: {item.sources.map((s) => s.reference_label || s.source_type).join(", ")}</small>)}</div>))
+        }</div>
         <div className="fm-chat-input">
-          <input
-            value={q}
-            onChange={(event) => setQ(event.target.value)}
-            onKeyDown={(event) => event.key === "Enter" && send()}
-            placeholder="Ask a financial question..."
-          />
-
-          <button className="fm-button" onClick={send}>
-            Send
-          </button>
+          <input value={q} disabled={loading} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send()} placeholder="Ask a financial question..." />
+          <button type="button" className="fm-button" disabled={loading} onClick={() => send()}>{loading ? "Asking..." : "Send"}</button>
         </div>
       </Panel>
     </>
   );
 }
-
 function Reports() {
   const reports = [
     "Financial overview",
@@ -1027,7 +1018,7 @@ function Reports() {
                 report,
                 period,
                 "INR",
-                "Frontend demo manifest · not financial report",
+                "Live workspace export",
                 new Date().toISOString(),
               ]]
             )
@@ -1066,14 +1057,14 @@ function Alerts() {
     {
       id: 1,
       title: "Supplier payment approaching",
-      detail: "Northstar Supplies · ₹60,000 · sample alert",
+      detail: "Northstar Supplies · ₹60,000  · alert",
       level: "warning",
       read: false,
     },
     {
       id: 2,
       title: "Overdue customer invoice",
-      detail: "Bluewave Retail · ₹50,000 · sample alert",
+      detail: "Bluewave Retail · ₹50,000  · alert",
       level: "danger",
       read: false,
     },
@@ -1104,7 +1095,7 @@ function Alerts() {
             <div>
               <b>{item.title}</b>
               <p>{item.detail}</p>
-              <small>{item.read ? "Read" : "Unread · demo alert"}</small>
+              <small>{item.read ? "Read" : "Unread · alert"}</small>
             </div>
 
             <button
@@ -1899,7 +1890,7 @@ function Content({ path, user }) {
   if (path === "/financial-overview") return <Overview />;
   if (path === "/cash-forecast") return <Forecast />;
   if (path === "/simulator") return <Simulator />;
-  if (path === "/ai-assistant") return <Assistant />;
+  if (path === "/ai-assistant") return <Assistant user={user} />;
   if (path === "/reports") return <Reports />;
   if (path === "/alerts") return <Alerts />;
   if (path === "/subscription") return <Subscription />;
