@@ -14,6 +14,7 @@ import { apiRequest } from "./features/auth/AuthService";
 // Authentication pages
 import Login from "./features/auth/Login";
 import Register from "./features/auth/Register";
+import AcceptInvitation from "./features/auth/AcceptInvitation";
 
 // Dashboard pages
 import BusinessOwnerDashboard from "./features/dashboard/BusinessOwnerDashboard";
@@ -147,6 +148,12 @@ function App() {
           element={<Register />}
         />
 
+        {/* Employee Invitation Acceptance */}
+        <Route
+          path="/accept-invitation/:token"
+          element={<AcceptInvitation />}
+        />
+
         {/* Dashboard */}
         <Route
           path="/dashboard"
@@ -271,11 +278,8 @@ function App() {
           "/reports",
           "/subscription",
           "/onboarding",
-
-          // Newly added routes
           "/audit-logs",
           "/import-preview",
-
         ].map((path) => (
           <Route
             key={path}

@@ -14,9 +14,36 @@ from django.contrib.auth import login, logout
 from django.shortcuts import get_object_or_404
 
 # Import account models.
-from accounts.models import OrganisationMembership, Role
 
-# Import organization models.
+# Python imports
+import secrets
+from datetime import timedelta
+
+# Django configuration and utilities
+from django.conf import settings
+from django.contrib.auth import login, logout
+from django.contrib.auth.hashers import make_password, check_password
+from django.core.mail import send_mail
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+
+# Django REST Framework
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework import status, permissions
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.permissions import IsAuthenticated
+
+# Account models
+from accounts.models import (
+    OrganisationMembership,
+    Role,
+    OrganizationInvitation,
+    LoginOTPChallenge,
+)
+
+# Organization models
 from organizations.models import (
     Organization,
     Department,
@@ -27,14 +54,15 @@ from organizations.models import (
     TransactionCategory,
 )
 
-# Import serializers.
+# Import models
+from imports.models import FinancialImport
+
+# Account serializers
 from accounts.serializers import (
     LoginSerializer,
     EmployeeInvitationSerializer,
     AcceptEmployeeInvitationSerializer,
 )
-
-from imports.models import FinancialImport
 
 # --------------------------------------------------
 # Organization Membership Details Helper
@@ -89,14 +117,12 @@ def get_membership_details(membership, request):
 # --------------------------------------------------
 # User Login API
 # --------------------------------------------------
-
 class LoginView(APIView):
 
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
 
-        # Validate login credentials.
         serializer = LoginSerializer(
             data=request.data,
             context={"request": request}
@@ -106,56 +132,84 @@ class LoginView(APIView):
 
         user = serializer.validated_data["user"]
 
-        # Create a Django login session.
-        login(request, user)
+        # Invalidate previous unused login challenges.
+        LoginOTPChallenge.objects.filter(
+            user=user,
+            is_verified=False
+        ).delete()
 
-        memberships = serializer.validated_data["memberships"]
+        # Generate login OTP.
+        otp = f"{secrets.randbelow(1000000):06d}"
 
-        # Prepare organization details.
-        organizations = [
-        get_membership_details(membership, request)
-        for membership in memberships
-        ]
+        current_time = timezone.now()
 
-        # Return login response.
+        challenge = LoginOTPChallenge.objects.create(
+            user=user,
+            otp_hash=make_password(otp),
+            expires_at=current_time + timedelta(minutes=5),
+            last_sent_at=current_time
+        )
+
+        try:
+
+            send_mail(
+                "Auron CFO Copilot Login Verification",
+                f"""
+Hello {user.get_full_name() or user.email},
+
+Your login verification code is:
+
+{otp}
+
+This code is valid for 5 minutes.
+
+If you did not request this login, please ignore this email.
+
+Auron CFO Copilot Team
+""",
+                settings.DEFAULT_FROM_EMAIL,
+                [user.email],
+                fail_silently=False
+            )
+
+        except Exception:
+
+            challenge.delete()
+
+            return Response(
+                {"message": "Unable to send login verification email."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+
         return Response(
             {
-                "message": "Login successful.",
-                "user_id": user.id,
-                "email": user.email,
-                "full_name": user.get_full_name(),
-                "organizations": organizations,
+                "message": "Password verified. OTP sent to your email.",
+                "otp_required": True,
+                "challenge_id": str(challenge.id),
+                "email": user.email
             },
             status=status.HTTP_200_OK
         )
-
-
 # --------------------------------------------------
 # Employee Invitation API
 # --------------------------------------------------
-
 class EmployeeInvitationView(APIView):
 
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, organization_id):
 
-        # Find the requested organization.
         organization = get_object_or_404(
             Organization,
             id=organization_id
         )
 
-        # Only approved organizations can invite employees.
         if organization.approval_status != "approved":
             return Response(
-                {
-                    "message": "This organization is not approved."
-                },
+                {"message": "Organization is not approved."},
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        # Check whether the logged-in user is an active Business Owner.
         is_business_owner = OrganisationMembership.objects.filter(
             user=request.user,
             organization=organization,
@@ -163,16 +217,12 @@ class EmployeeInvitationView(APIView):
             status="active"
         ).exists()
 
-        # Reject users who are not Business Owners.
         if not is_business_owner:
             return Response(
-                {
-                    "message": "Only the Business Owner can invite employees."
-                },
+                {"message": "Only Business Owner can invite employees."},
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        # Validate invitation details.
         serializer = EmployeeInvitationSerializer(
             data=request.data,
             context={
@@ -185,26 +235,88 @@ class EmployeeInvitationView(APIView):
 
         invitation = serializer.save()
 
-        # Return invitation creation response.
+# Generate a six-digit OTP.
+        otp = f"{secrets.randbelow(1000000):06d}"
+
+# Invitation and OTP expire together after 48 hours.
+        invitation_expiry = timezone.now() + timedelta(hours=48)
+
+        invitation.expires_at = invitation_expiry
+        invitation.otp_hash = make_password(otp)
+        invitation.otp_expires_at = invitation_expiry
+
+        invitation.save(
+            update_fields=[
+            "expires_at",
+            "otp_hash",
+            "otp_expires_at"
+            ]
+        )
+
+        frontend_url = settings.FRONTEND_URL.rstrip("/")
+
+        invitation_link = (
+            f"{frontend_url}/accept-invitation/{invitation.token}"
+        )
+
+        subject = "You're invited to Auron CFO Copilot"
+
+        message = f"""
+Hello,
+
+You have been invited to join {organization.name}
+on Auron CFO Copilot.
+
+Your assigned role: {invitation.role.name}
+
+Your invitation verification code is:
+
+{otp}
+
+Your invitation link:
+
+{invitation_link}
+
+Your invitation verification code is valid for 48 hours.
+
+Your invitation link expires in 48 hours.
+
+Please do not share this code with anyone.
+
+Regards,
+Auron CFO Copilot Team
+"""
+
+        try:
+
+            send_mail(
+                subject,
+                message,
+                settings.DEFAULT_FROM_EMAIL,
+                [invitation.email],
+                fail_silently=False
+            )
+
+        except Exception:
+            invitation.status = "cancelled"
+            invitation.save(update_fields=["status"])
+
+            return Response(
+                {
+                    "message": "Invitation created, but email delivery failed. Please check email configuration."
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+
         return Response(
             {
-                "message": "Employee invitation created successfully.",
-                "invitation": {
-                    "id": invitation.id,
-                    "email": invitation.email,
-                    "organization": organization.name,
-                    "role": invitation.role.name,
-                    "status": invitation.status,
-                    "expires_at": invitation.expires_at,
-                    "department": (
-                        invitation.department.name
-                        if invitation.department else None
-                    ),
-                }
+                "message": "Invitation created and email sent successfully.",
+                "invitation_id": invitation.id,
+                "email": invitation.email,
+                "status": invitation.status
             },
             status=status.HTTP_201_CREATED
         )
-
 
 # --------------------------------------------------
 # Accept Employee Invitation API
@@ -841,3 +953,252 @@ class OnboardingProgressView(APIView):
             },
             status=status.HTTP_200_OK
         )
+
+
+# --------------------------------------------------
+# Resend Login OTP API
+# --------------------------------------------------
+
+class ResendLoginOTPView(APIView):
+
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+
+        challenge_id = request.data.get("challenge_id")
+
+        if not challenge_id:
+            return Response(
+                {"message": "Challenge ID is required."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        current_time = timezone.now()
+
+        # Lock the challenge to avoid simultaneous resend requests.
+        with transaction.atomic():
+
+            challenge = (
+                LoginOTPChallenge.objects
+                .select_for_update()
+                .select_related("user")
+                .filter(id=challenge_id)
+                .first()
+            )
+
+            if not challenge:
+                return Response(
+                    {"message": "Invalid login challenge."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            if challenge.is_verified:
+                return Response(
+                    {"message": "Login is already verified."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            # The resend window is 15 minutes from the original login request.
+            resend_deadline = challenge.created_at + timedelta(minutes=15)
+
+            if current_time >= resend_deadline:
+                return Response(
+                    {
+                        "message": (
+                            "Login session expired. Please log in again."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            # Allow a maximum of three resends.
+            if challenge.resend_count >= 3:
+                return Response(
+                    {"message": "Maximum OTP resend limit reached."},
+                    status=status.HTTP_429_TOO_MANY_REQUESTS
+                )
+
+            # Require 60 seconds between OTP sends.
+            if (
+                challenge.last_sent_at
+                and current_time < (
+                    challenge.last_sent_at + timedelta(seconds=60)
+                )
+            ):
+                return Response(
+                    {
+                        "message": (
+                            "Please wait 60 seconds before requesting "
+                            "another OTP."
+                        )
+                    },
+                    status=status.HTTP_429_TOO_MANY_REQUESTS
+                )
+
+            # Replace the hash so the previous OTP becomes invalid.
+            otp = f"{secrets.randbelow(1000000):06d}"
+            challenge.otp_hash = make_password(otp)
+            challenge.expires_at = current_time + timedelta(minutes=5)
+            challenge.attempts = 0
+            challenge.resend_count += 1
+            challenge.last_sent_at = current_time
+
+            challenge.save(
+                update_fields=[
+                    "otp_hash",
+                    "expires_at",
+                    "attempts",
+                    "resend_count",
+                    "last_sent_at"
+                ]
+            )
+
+            user = challenge.user
+
+        # Send the replacement OTP after saving the new hash.
+        try:
+            send_mail(
+                "Auron CFO Copilot - New Login OTP",
+                f"""
+Hello {user.get_full_name() or user.email},
+
+Your new login verification code is:
+
+{otp}
+
+This code is valid for 5 minutes.
+Your previous login verification code is no longer valid.
+
+Auron CFO Copilot Team
+""",
+                settings.DEFAULT_FROM_EMAIL,
+                [user.email],
+                fail_silently=False
+            )
+
+        except Exception:
+            # Do not leave an OTP active if email delivery failed.
+            challenge.expires_at = timezone.now()
+            challenge.save(update_fields=["expires_at"])
+
+            return Response(
+                {"message": "Unable to send OTP. Please try again later."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+
+        return Response(
+            {
+                "message": "A new OTP has been sent to your email.",
+                "challenge_id": str(challenge.id),
+                "email": user.email
+            },
+            status=status.HTTP_200_OK
+        )
+
+
+class VerifyLoginOTPView(APIView):
+
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+
+        challenge_id = request.data.get("challenge_id")
+        otp = request.data.get("otp")
+
+        if not challenge_id or not otp:
+            return Response(
+                {"message": "Challenge ID and OTP are required."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if not str(otp).isdigit() or len(str(otp)) != 6:
+            return Response(
+                {"message": "Enter a valid six-digit OTP."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        with transaction.atomic():
+
+            challenge = LoginOTPChallenge.objects.select_for_update().filter(
+                id=challenge_id
+            ).select_related("user").first()
+
+            if not challenge:
+                return Response(
+                    {"message": "Invalid login challenge."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            if challenge.is_verified:
+                return Response(
+                    {"message": "This OTP has already been used."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            if challenge.expires_at <= timezone.now():
+                return Response(
+                    {"message": "Login OTP has expired."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            if challenge.attempts >= 5:
+                return Response(
+                    {"message": "Maximum OTP attempts exceeded."},
+                    status=status.HTTP_429_TOO_MANY_REQUESTS
+                )
+
+            if not check_password(otp, challenge.otp_hash):
+
+                challenge.attempts += 1
+
+                challenge.save(update_fields=["attempts"])
+
+                return Response(
+                    {"message": "Incorrect OTP."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            user = challenge.user
+
+            if not user.is_active:
+                return Response(
+                    {"message": "Account is inactive."},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
+            memberships = OrganisationMembership.objects.filter(
+                user=user,
+                status="active",
+                organization__approval_status="approved"
+            ).select_related(
+                "organization",
+                "role",
+                "department"
+            )
+
+            if not memberships.exists():
+                return Response(
+                    {"message": "No active approved organization membership."},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
+            challenge.is_verified = True
+            challenge.save(update_fields=["is_verified"])
+
+            login(request, user)
+
+            organizations = [
+                get_membership_details(membership, request)
+                for membership in memberships
+            ]
+
+            return Response(
+                {
+                    "message": "Login successful.",
+                    "user_id": user.id,
+                    "email": user.email,
+                    "full_name": user.get_full_name(),
+                    "organizations": organizations
+                },
+                status=status.HTTP_200_OK
+            )

@@ -2,8 +2,14 @@
 from django.db import models
 from django.conf import settings
 from django.contrib.auth.models import Permission
+import uuid
+
 from organizations.models import Organization
 
+
+# --------------------------------------------------
+# Role Model
+# --------------------------------------------------
 
 class Role(models.Model):
 
@@ -58,6 +64,10 @@ class Role(models.Model):
         return self.name
 
 
+# --------------------------------------------------
+# Organization Membership Model
+# --------------------------------------------------
+
 class OrganisationMembership(models.Model):
 
     MEMBERSHIP_STATUS = [
@@ -83,7 +93,7 @@ class OrganisationMembership(models.Model):
         on_delete=models.PROTECT,
         related_name='memberships'
     )
-    # Assign employee to a department
+
     department = models.ForeignKey(
         "organizations.Department",
         on_delete=models.SET_NULL,
@@ -123,17 +133,12 @@ class OrganisationMembership(models.Model):
         return f"{self.user} - {self.organization.name}"
 
 
+# --------------------------------------------------
+# Organization Invitation Model
+# --------------------------------------------------
 
-# Import UUID for generating unique invitation tokens.
-import uuid
-
-# Import Django timezone utilities.
-from django.utils import timezone
-
-# Model for employee invitations.
 class OrganizationInvitation(models.Model):
 
-    # Invitation status choices.
     INVITATION_STATUS = [
         ("pending", "Pending"),
         ("accepted", "Accepted"),
@@ -141,22 +146,20 @@ class OrganizationInvitation(models.Model):
         ("cancelled", "Cancelled"),
     ]
 
-    # Organization to which the employee is invited.
     organization = models.ForeignKey(
         Organization,
         on_delete=models.CASCADE,
         related_name="invitations"
     )
 
-    # Email address of the invited employee.
     email = models.EmailField()
 
-    # Role assigned to the employee.
     role = models.ForeignKey(
         Role,
         on_delete=models.PROTECT,
         related_name="invitations"
     )
+
     department = models.ForeignKey(
         "organizations.Department",
         on_delete=models.SET_NULL,
@@ -165,41 +168,103 @@ class OrganizationInvitation(models.Model):
         related_name="invitations"
     )
 
-    # Unique token used to accept the invitation.
+    # Unique invitation token.
     token = models.UUIDField(
         default=uuid.uuid4,
         unique=True,
         editable=False
     )
 
-    # User who sent the invitation.
+    # Hashed invitation OTP.
+    otp_hash = models.CharField(
+        max_length=256,
+        blank=True
+    )
+
+    # Invitation OTP expiry.
+    otp_expires_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    # Maximum OTP attempts tracking.
+    otp_attempts = models.PositiveSmallIntegerField(
+        default=0
+    )
+
+    # OTP verification timestamp.
+    otp_verified_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
     invited_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="sent_organization_invitations"
     )
 
-    # Current invitation status.
     status = models.CharField(
         max_length=20,
         choices=INVITATION_STATUS,
         default="pending"
     )
 
-    # Invitation expiry date and time.
     expires_at = models.DateTimeField()
 
-    # Date and time when invitation was accepted.
     accepted_at = models.DateTimeField(
         null=True,
         blank=True
     )
 
-    # Record creation date and time.
     created_at = models.DateTimeField(auto_now_add=True)
-
-    # Record last update date and time.
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
         return f"{self.email} - {self.organization.name}"
+
+
+# --------------------------------------------------
+# Login OTP Challenge Model
+# --------------------------------------------------
+
+class LoginOTPChallenge(models.Model):
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False
+    )
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="login_otp_challenges"
+    )
+
+    # Hashed login OTP.
+    otp_hash = models.CharField(max_length=256)
+
+    # Login OTP expiry.
+    expires_at = models.DateTimeField()
+
+    # Failed verification attempts.
+    attempts = models.PositiveSmallIntegerField(default=0)
+
+    # Number of times login OTP has been resent.
+    resend_count = models.PositiveSmallIntegerField(default=0)
+
+# Time when the OTP was last sent or resent.
+    last_sent_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    # Whether OTP has already been used.
+    is_verified = models.BooleanField(default=False)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+    def __str__(self):
+        return f"Login OTP - {self.user.email}"

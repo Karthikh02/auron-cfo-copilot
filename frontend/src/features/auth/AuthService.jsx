@@ -66,9 +66,17 @@ export const apiRequest = async (endpoint, options = {}) => {
 export const loginUser = async (email, password) => {
   return await apiRequest("/accounts/login/", {
     method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+};
+
+// Verify Login OTP API
+export const verifyLoginOTP = async (challengeId, otp) => {
+  return await apiRequest("/accounts/login/verify-otp/", {
+    method: "POST",
     body: JSON.stringify({
-      email,
-      password,
+      challenge_id: challengeId,
+      otp: otp,
     }),
   });
 };
@@ -78,5 +86,15 @@ export const registerUser = async (userData) => {
   return await apiRequest("/organizations/register/", {
     method: "POST",
     body: JSON.stringify(userData),
+  });
+};
+
+// Resend Login OTP API
+export const resendLoginOTP = async (challengeId) => {
+  return await apiRequest("/accounts/login/resend-otp/", {
+    method: "POST",
+    body: JSON.stringify({
+      challenge_id: challengeId,
+    }),
   });
 };

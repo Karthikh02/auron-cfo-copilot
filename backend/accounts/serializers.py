@@ -1,24 +1,24 @@
 
-# Import Django authentication tools.
+# Django authentication tools
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.hashers import check_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-
-# Import Django timezone and timedelta.
 from django.utils import timezone
 from datetime import timedelta
 
-# Import Django REST Framework serializers.
+# Django REST Framework
 from rest_framework import serializers
 
-# Import account models.
+# Account models
 from accounts.models import (
     OrganisationMembership,
     OrganizationInvitation,
     Role,
 )
 
-# Import organization models.
+# Organization models
 from organizations.models import Department
 
 
@@ -94,16 +94,13 @@ class LoginSerializer(serializers.Serializer):
 
 class EmployeeInvitationSerializer(serializers.Serializer):
 
-    # Employee email address.
     email = serializers.EmailField()
 
-    # Selected employee role.
     role_id = serializers.PrimaryKeyRelatedField(
         queryset=Role.objects.all(),
         source="role"
     )
 
-    # Selected employee department.
     department_id = serializers.PrimaryKeyRelatedField(
         queryset=Department.objects.all(),
         source="department",
@@ -118,8 +115,7 @@ class EmployeeInvitationSerializer(serializers.Serializer):
         role = attrs["role"]
         department = attrs.get("department")
 
-        # Check whether role belongs to this organization
-        # or is a global system role.
+        # Validate role organization.
         if (
             role.organization_id is not None
             and role.organization_id != organization.id
@@ -128,13 +124,13 @@ class EmployeeInvitationSerializer(serializers.Serializer):
                 "You cannot assign a role from another organization."
             )
 
-        # Prevent assigning Business Owner privileges.
+        # Prevent Business Owner role assignment.
         if role.code == "business-owner":
             raise serializers.ValidationError(
                 "You cannot invite an employee with the Business Owner role."
             )
 
-        # Validate selected department.
+        # Validate department.
         if department and department.organization_id != organization.id:
             raise serializers.ValidationError(
                 "You cannot assign a department from another organization."
@@ -142,12 +138,10 @@ class EmployeeInvitationSerializer(serializers.Serializer):
 
         User = get_user_model()
 
-        # Check whether this email already belongs to a user.
         existing_user = User.objects.filter(
             email__iexact=email
         ).first()
 
-        # Check whether the user is already a member.
         if existing_user:
 
             already_member = OrganisationMembership.objects.filter(
@@ -176,7 +170,6 @@ class EmployeeInvitationSerializer(serializers.Serializer):
 
         return attrs
 
-    # Create and save the invitation.
     def create(self, validated_data):
 
         organization = self.context["organization"]
@@ -200,10 +193,18 @@ class EmployeeInvitationSerializer(serializers.Serializer):
 
 class AcceptEmployeeInvitationSerializer(serializers.Serializer):
 
-    # Invitation token received through the invitation link.
     token = serializers.UUIDField()
 
-    # Employee account password.
+    otp = serializers.RegexField(
+        regex=r"^[0-9]{6}$",
+        min_length=6,
+        max_length=6,
+        write_only=True,
+        error_messages={
+            "invalid": "Enter a valid six-digit OTP."
+        }
+    )
+
     password = serializers.CharField(
         write_only=True,
         style={"input_type": "password"}
@@ -221,11 +222,9 @@ class AcceptEmployeeInvitationSerializer(serializers.Serializer):
 
     def validate(self, attrs):
 
-        token = attrs["token"]
-
-        # Find the invitation.
+        # Find invitation.
         invitation = OrganizationInvitation.objects.filter(
-            token=token
+            token=attrs["token"]
         ).select_related(
             "organization",
             "role",
@@ -234,37 +233,67 @@ class AcceptEmployeeInvitationSerializer(serializers.Serializer):
 
         if not invitation:
             raise serializers.ValidationError(
-                "Invalid invitation link."
+                "Invalid invitation."
             )
 
-        # Check invitation status.
         if invitation.status != "pending":
             raise serializers.ValidationError(
-                "This invitation is no longer available."
+                "Invitation is no longer available."
             )
 
-        # Check invitation expiry.
         if invitation.expires_at <= timezone.now():
             raise serializers.ValidationError(
-                "This invitation has expired."
+                "Invitation has expired."
             )
 
-        # Check organization approval.
         if invitation.organization.approval_status != "approved":
             raise serializers.ValidationError(
-                "This organization is not approved."
+                "Organization is not approved."
+            )
+
+        # Validate invitation OTP every time.
+        if not invitation.otp_hash:
+            raise serializers.ValidationError(
+                "Invitation OTP is unavailable. Please request a new invitation."
+            )
+
+        if (
+            not invitation.otp_expires_at
+            or invitation.otp_expires_at <= timezone.now()
+        ):
+            raise serializers.ValidationError(
+                "Invitation OTP has expired."
+            )
+
+        if invitation.otp_attempts >= 5:
+            raise serializers.ValidationError(
+                "Maximum OTP attempts exceeded."
+            )
+
+        if not check_password(
+            attrs["otp"],
+            invitation.otp_hash
+        ):
+
+            invitation.otp_attempts += 1
+
+            invitation.save(
+                update_fields=["otp_attempts"]
+            )
+
+            raise serializers.ValidationError(
+                "Invalid invitation OTP."
             )
 
         User = get_user_model()
 
-        # Find an existing account using the invited email.
         user = User.objects.filter(
             email__iexact=invitation.email
         ).first()
 
+        # Existing account validation.
         if user:
 
-            # Existing users must verify their password.
             authenticated_user = authenticate(
                 username=user.get_username(),
                 password=attrs["password"]
@@ -272,55 +301,89 @@ class AcceptEmployeeInvitationSerializer(serializers.Serializer):
 
             if not authenticated_user or not user.is_active:
                 raise serializers.ValidationError(
-                    "Invalid account password."
+                    "Invalid existing account password."
                 )
-
-            attrs["existing_user"] = user
 
         else:
 
-            # Validate password for a new account.
-            validate_password(attrs["password"])
-
-            attrs["existing_user"] = None
+            # Validate new account password.
+            try:
+                validate_password(attrs["password"])
+            except DjangoValidationError as error:
+                raise serializers.ValidationError({
+                    "password": list(error.messages)
+                })
 
         attrs["invitation"] = invitation
+        attrs["existing_user"] = user
 
         return attrs
 
-    # Create employee account and membership safely.
+    # Create employee account and membership.
     @transaction.atomic
     def create(self, validated_data):
 
         User = get_user_model()
 
-        # Lock the invitation while processing acceptance.
+        # Lock invitation to prevent simultaneous acceptance.
         invitation = OrganizationInvitation.objects.select_for_update().get(
             id=validated_data["invitation"].id
         )
 
-        # Recheck invitation status inside the transaction.
         if invitation.status != "pending":
             raise serializers.ValidationError(
-                "This invitation has already been used."
+                "Invitation has already been used."
             )
 
-        # Recheck invitation expiry.
         if invitation.expires_at <= timezone.now():
             raise serializers.ValidationError(
-                "This invitation has expired."
+                "Invitation has expired."
             )
 
-        # Recheck organization approval.
-        if invitation.organization.approval_status != "approved":
+        if (
+            not invitation.otp_expires_at
+            or invitation.otp_expires_at <= timezone.now()
+        ):
             raise serializers.ValidationError(
-                "This organization is not approved."
+                "Invitation OTP has expired."
             )
 
-        user = validated_data["existing_user"]
+        if invitation.otp_attempts >= 5:
+            raise serializers.ValidationError(
+                "Maximum OTP attempts exceeded."
+            )
 
-        # Create a new employee account if necessary.
-        if not user:
+        # Verify OTP again before accepting.
+        if not check_password(
+            validated_data["otp"],
+            invitation.otp_hash
+        ):
+            raise serializers.ValidationError(
+                "Invalid invitation OTP."
+            )
+
+        user = User.objects.filter(
+            email__iexact=invitation.email
+        ).first()
+
+        if user:
+
+            if not user.is_active:
+                raise serializers.ValidationError(
+                    "This user account is inactive."
+                )
+
+            authenticated_user = authenticate(
+                username=user.get_username(),
+                password=validated_data["password"]
+            )
+
+            if not authenticated_user:
+                raise serializers.ValidationError(
+                    "Invalid existing account password."
+                )
+
+        else:
 
             user = User.objects.create_user(
                 username=invitation.email,
@@ -330,21 +393,30 @@ class AcceptEmployeeInvitationSerializer(serializers.Serializer):
                 last_name=validated_data.get("last_name", "")
             )
 
-        # Create organization membership with department.
+        # Create active organization membership.
         membership = OrganisationMembership.objects.create(
             user=user,
             organization=invitation.organization,
             role=invitation.role,
             department=invitation.department,
-            status="active"
+            invited_by=invitation.invited_by,
+            status="active",
+            joined_at=timezone.now()
         )
 
         # Mark invitation as accepted.
         invitation.status = "accepted"
         invitation.accepted_at = timezone.now()
+        invitation.otp_hash = ""
+        invitation.otp_verified_at = timezone.now()
 
         invitation.save(
-            update_fields=["status", "accepted_at"]
+            update_fields=[
+                "status",
+                "accepted_at",
+                "otp_hash",
+                "otp_verified_at"
+            ]
         )
 
         return membership

@@ -89,7 +89,7 @@ function InviteEmployees() {
       setLoading(true);
 
       const response = await apiRequest(
-        `/accounts/organizations/${organizationId}/invite/`,
+  `/accounts/organizations/${organizationId}/invitations/`,
         {
           method: "POST",
           body: JSON.stringify({
