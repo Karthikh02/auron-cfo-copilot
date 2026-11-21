@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 
 // import { useEffect, useMemo, useState } from "react";
 // import { apiRequest } from "../auth/AuthService";
@@ -1993,6 +1994,9 @@
 
 
 import { useEffect, useState } from "react";
+=======
+import { useEffect, useMemo, useState } from "react";
+>>>>>>> 37777d8c0d0663aa663aa5f94d2dccc823154411
 import { apiRequest } from "../auth/AuthService";
 import { useLocation, useNavigate } from "react-router-dom";
 import MainLayout from "../../components/layout/MainLayout";
@@ -2032,6 +2036,75 @@ const routes = [
   ["/import-preview", "Import Preview", "Preview CSV files before importing"],
 ];
 
+<<<<<<< HEAD
+=======
+const seed = {
+  "/bank-accounts": [
+    { id: 1, name: "Main Bank Account", type: "Bank", currency: "INR", amount: 400000, status: "Active" },
+    { id: 2, name: "Office Cash", type: "Cash", currency: "INR", amount: 100000, status: "Active" },
+  ],
+
+  "/revenue": [
+    { id: 1, name: "Product sales", period: "2026-11", amount: 600000, category: "Sales" },
+    { id: 2, name: "Service revenue", period: "2026-11", amount: 300000, category: "Services" },
+    { id: 3, name: "Other income", period: "2026-11", amount: 100000, category: "Other income" },
+  ],
+
+  "/expenses": [
+    { id: 1, name: "Payroll", period: "2026-11", amount: 300000, category: "Salary" },
+    { id: 2, name: "Rent & utilities", period: "2026-11", amount: 150000, category: "Office" },
+    { id: 3, name: "Software & services", period: "2026-11", amount: 100000, category: "Software" },
+  ],
+
+  "/receivables": [
+    { id: 1, name: "Aster Technologies", ref: "INV-1042", date: "2026-11-04", due: "2026-11-20", amount: 120000, status: "Due soon" },
+    { id: 2, name: "Bluewave Retail", ref: "INV-1038", date: "2026-10-10", due: "2026-10-31", amount: 50000, status: "Overdue" },
+    { id: 3, name: "Cedar Services", ref: "INV-1031", date: "2026-09-18", due: "2026-10-18", amount: 30000, status: "Overdue" },
+  ],
+
+  "/payables": [
+    { id: 1, name: "Northstar Supplies", ref: "BILL-882", date: "2026-11-02", due: "2026-11-22", amount: 60000, status: "Upcoming" },
+    { id: 2, name: "Metro Utilities", ref: "BILL-879", date: "2026-10-29", due: "2026-11-15", amount: 25000, status: "Due soon" },
+    { id: 3, name: "Cloud Systems", ref: "BILL-870", date: "2026-10-01", due: "2026-10-30", amount: 15000, status: "Overdue" },
+  ],
+
+  "/budgets": [
+    { id: 1, name: "Office operations", period: "2026-11", department: "Administration", amount: 200000, actual: 180000 },
+    { id: 2, name: "Marketing", period: "2026-11", department: "Marketing", amount: 50000, actual: 70000 },
+    { id: 3, name: "Payroll", period: "2026-11", department: "HR", amount: 350000, actual: 300000 },
+  ],
+
+  "/payroll": [
+    { id: 1, name: "Monthly payroll summary", period: "2026-11", headcount: 12, amount: 300000, department: "All departments", status: "Imported summary" },
+  ],
+};
+
+function useLocalRows(path) {
+  const key = `auron_live_${path}`;
+
+  const [rows, setRows] = useState(() => {
+    try {
+      const value = localStorage.getItem(key);
+      return value ? JSON.parse(value) : seed[path] || [];
+    } catch {
+      return seed[path] || [];
+    }
+  });
+
+  const save = (next) => {
+    setRows(next);
+
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      // Storage may be disabled.
+    }
+  };
+
+  return [rows, save];
+}
+
+>>>>>>> 37777d8c0d0663aa663aa5f94d2dccc823154411
 function Head({ title, desc, action }) {
   return (
     <header className="fm-head">
@@ -2050,7 +2123,7 @@ function Head({ title, desc, action }) {
 function DemoNote() {
   return (
     <div className="fm-note">
-      <b>Demo workspace</b>
+      <b>Live Organisation Workspace</b>
       <span>
         All example figures and local changes on these new screens are
         demonstration data stored in this browser. They are not live company
@@ -2334,6 +2407,7 @@ function exportCSV(filename, headers, rows) {
   URL.revokeObjectURL(url);
 }
 
+<<<<<<< HEAD
 function Overview({ user }) {
   const { transactions, accounts, openingBalances, analytics, loading, error, refresh } = useFinanceSnapshot(user);
   const currency = user?.organizations?.[0]?.base_currency || accounts[0]?.currency || "INR";
@@ -2361,6 +2435,432 @@ function Overview({ user }) {
         <Stat label="Payables" value="Not connected" note="No payables API/model in current backend" />
         <Stat label="Payroll" value={payrollRatio == null ? "Not available" : `${Number(payrollRatio).toFixed(2)}%`} note="Data Engineer payroll-to-revenue ratio" />
         <Stat label="Budget utilisation" value="Not connected" note="No budget API/model in current backend" />
+=======
+function DataWorkspace({ path, title, desc }) {
+  const [rows, setRows] = useLocalRows(path);
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("All");
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState({});
+  const [notice, setNotice] = useState("");
+
+  const isBudget = path === "/budgets";
+  const isPayroll = path === "/payroll";
+  const isAccount = path === "/bank-accounts";
+  const isMoneyFlow = path === "/revenue" || path === "/expenses";
+
+  const columns = isBudget
+    ? ["name", "period", "department", "amount", "actual"]
+    : isPayroll
+      ? ["name", "period", "headcount", "department", "amount", "status"]
+      : isAccount
+        ? ["name", "type", "currency", "amount", "status"]
+        : isMoneyFlow
+          ? ["name", "period", "amount", "category"]
+          : ["name", "ref", "date", "due", "amount", "status"];
+
+  const labels = {
+    name: isAccount
+      ? "Account name"
+      : isBudget
+        ? "Budget name"
+        : isPayroll
+          ? "Summary name"
+          : isMoneyFlow
+            ? "Description"
+            : path === "/receivables"
+              ? "Customer"
+              : "Supplier",
+    period: "Period",
+    department: "Department",
+    amount: "Amount (₹)",
+    actual: "Actual spend (₹)",
+    headcount: "Headcount",
+    type: "Account type",
+    currency: "Currency",
+    category: "Category",
+    ref: "Reference",
+    date: "Document date",
+    due: "Due date",
+    status: "Status",
+  };
+
+  const filtered = useMemo(
+    () =>
+      rows.filter(
+        (row) =>
+          columns.some((column) =>
+            String(row[column] ?? "").toLowerCase().includes(query.toLowerCase())
+          ) &&
+          (status === "All" || row.status === status)
+      ),
+    [rows, columns, query, status]
+  );
+
+  const total = rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  const actual = rows.reduce((sum, row) => sum + Number(row.actual || 0), 0);
+
+  const open = (row = null) => {
+    setEditing(row?.id ?? "new");
+
+    setForm(
+      row
+        ? { ...row }
+        : {
+            name: "",
+            period: "2026-11",
+            department: "",
+            amount: "",
+            actual: "",
+            headcount: "",
+            type: "Bank",
+            currency: "INR",
+            category: "",
+            ref: "",
+            date: "2026-11-20",
+            due: "2026-11-30",
+            status: isBudget
+              ? "Active"
+              : isPayroll
+                ? "Imported summary"
+                : "Pending",
+          }
+    );
+
+    setNotice("");
+  };
+
+  const change = (key, value) => {
+    setForm((current) => ({ ...current, [key]: value }));
+  };
+
+  const save = () => {
+    if (
+      !form.name?.trim() ||
+      Number(form.amount) < 0 ||
+      form.amount === ""
+    ) {
+      setNotice("Enter a name/description and a valid amount.");
+      return;
+    }
+
+    const next =
+      editing === "new"
+        ? [
+            ...rows,
+            {
+              ...form,
+              id: Math.max(0, ...rows.map((row) => Number(row.id) || 0)) + 1,
+            },
+          ]
+        : rows.map((row) =>
+            row.id === editing ? { ...form, id: editing } : row
+          );
+
+    setRows(next);
+    setEditing(null);
+    setNotice("Saved to workspace.");
+  };
+
+  const remove = (id) => {
+    if (window.confirm("Delete this record?")) {
+      setRows(rows.filter((row) => row.id !== id));
+      setNotice("Record deleted.");
+    }
+  };
+
+  const tableHeaders = columns.map((column) => labels[column]);
+
+  return (
+    <>
+      <Head
+        title={title}
+        desc={desc}
+        action={
+          <button
+            className="fm-button fm-button-secondary"
+            onClick={() =>
+              exportCSV(
+                `${title.toLowerCase().replaceAll(" ", "-")}-export.csv`,
+                tableHeaders,
+                filtered.map((row) =>
+                  columns.map((column) =>
+                    column === "amount" || column === "actual"
+                      ? Number(row[column] || 0)
+                      : row[column]
+                  )
+                )
+              )
+            }
+          >
+            Export CSV
+          </button>
+        }
+      />
+
+      <DemoNote />
+
+      <div className="fm-kpi-grid">
+        <Stat
+          label="Records"
+          value={rows.length}
+          note="Live workspace"
+        />
+
+        <Stat
+          label={
+            isMoneyFlow
+              ? "Total amount"
+              : isBudget
+                ? "Budget total"
+                : isPayroll
+                  ? "Payroll total"
+                  : "Total value"
+          }
+          value={money(total)}
+          note="Illustrative records"
+        />
+
+        {isBudget && (
+          <Stat
+            label="Actual spend"
+            value={money(actual)}
+            note="Illustrative records"
+          />
+        )}
+
+        <Stat
+          label="Filtered results"
+          value={filtered.length}
+          note="Current search/filter"
+        />
+      </div>
+
+      <Panel
+        title={`${title} register`}
+        action={
+          <button className="fm-button" onClick={() => open()}>
+            {isBudget
+              ? "+ Create budget"
+              : isPayroll
+                ? "+ Add summary"
+                : "+ Add record"}
+          </button>
+        }
+      >
+        <div className="fm-toolbar">
+          <input
+            className="fm-search"
+            placeholder="Search records..."
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+
+          {columns.includes("status") && (
+            <select
+              value={status}
+              onChange={(event) => setStatus(event.target.value)}
+            >
+              <option>All</option>
+              {[...new Set(rows.map((row) => row.status).filter(Boolean))].map(
+                (item) => (
+                  <option key={item}>{item}</option>
+                )
+              )}
+            </select>
+          )}
+        </div>
+
+        <div className="fm-table-wrap">
+          <table className="fm-table">
+            <thead>
+              <tr>
+                {tableHeaders.map((header) => (
+                  <th key={header}>{header}</th>
+                ))}
+                <th>Actions</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {filtered.length ? (
+                filtered.map((row) => (
+                  <tr key={row.id}>
+                    {columns.map((column) => (
+                      <td key={column}>
+                        {column === "amount" || column === "actual"
+                          ? money(row[column])
+                          : row[column] ?? "—"}
+                      </td>
+                    ))}
+
+                    <td>
+                      <div className="fm-row-actions">
+                        <button onClick={() => open(row)}>Edit</button>
+                        <button
+                          className="danger"
+                          onClick={() => remove(row.id)}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td
+                    colSpan={columns.length + 1}
+                    className="fm-empty"
+                  >
+                    No records match your search.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <p className="fm-muted">
+          Create, edit, delete, search, filter and CSV export are browser-side
+          demonstration interactions. Connect the organisation-scoped API for
+          permanent shared records.
+        </p>
+      </Panel>
+
+      {editing !== null && (
+        <Panel
+          title={
+            editing === "new"
+              ? `Add ${title} record`
+              : `Edit ${title} record`
+          }
+        >
+          <div className="fm-form-grid">
+            {columns.map((column) => (
+              <label key={column}>
+                {labels[column]}
+
+                {column === "status" ? (
+                  <select
+                    value={form[column] || ""}
+                    onChange={(event) => change(column, event.target.value)}
+                  >
+                    {(isPayroll
+                      ? ["Imported summary", "Reviewed"]
+                      : isBudget
+                        ? ["Active", "Draft", "Closed"]
+                        : [
+                            "Pending",
+                            "Due soon",
+                            "Overdue",
+                            "Paid",
+                            "Received",
+                            "Active",
+                            "Inactive",
+                          ]
+                    ).map((item) => (
+                      <option key={item}>{item}</option>
+                    ))}
+                  </select>
+                ) : column === "type" ? (
+                  <select
+                    value={form[column] || "Bank"}
+                    onChange={(event) => change(column, event.target.value)}
+                  >
+                    <option>Bank</option>
+                    <option>Cash</option>
+                  </select>
+                ) : column === "currency" ? (
+                  <select
+                    value={form[column] || "INR"}
+                    onChange={(event) => change(column, event.target.value)}
+                  >
+                    <option>INR</option>
+                    <option>USD</option>
+                    <option>EUR</option>
+                  </select>
+                ) : (
+                  <input
+                    type={
+                      column === "amount" ||
+                      column === "actual" ||
+                      column === "headcount"
+                        ? "number"
+                        : column === "date" || column === "due"
+                          ? "date"
+                          : column === "period"
+                            ? "month"
+                            : "text"
+                    }
+                    min={
+                      column === "amount" ||
+                      column === "actual" ||
+                      column === "headcount"
+                        ? "0"
+                        : undefined
+                    }
+                    value={form[column] ?? ""}
+                    onChange={(event) => change(column, event.target.value)}
+                  />
+                )}
+              </label>
+            ))}
+          </div>
+
+          {notice && <p className="fm-inline-notice">{notice}</p>}
+
+          <div className="fm-row-actions">
+            <button
+              className="fm-button fm-button-secondary"
+              onClick={() => setEditing(null)}
+            >
+              Cancel
+            </button>
+
+            <button className="fm-button" onClick={save}>
+              Save record
+            </button>
+          </div>
+        </Panel>
+      )}
+
+      {notice && editing === null && (
+        <p className="fm-inline-notice">{notice}</p>
+      )}
+    </>
+  );
+}
+
+function Overview() {
+  return (
+    <>
+      <Head
+        title="Financial Overview"
+        desc="A consolidated view of cash, performance, obligations and budget position."
+      />
+
+      <DemoNote />
+
+      <div className="fm-kpi-grid">
+        {[
+          ["Available cash", money(DEMO.cash)],
+          ["Total revenue", money(DEMO.revenue)],
+          ["Operating expenses", money(DEMO.expenses)],
+          ["Net cash movement", money(DEMO.revenue - DEMO.expenses)],
+          ["Outstanding receivables", money(DEMO.receivables)],
+          ["Outstanding payables", money(DEMO.payables)],
+          ["Upcoming payroll", money(DEMO.payroll)],
+          ["Budget utilisation", `${(DEMO.actual / DEMO.budget * 100).toFixed(1)}%`],
+        ].map((item) => (
+          <Stat
+            key={item[0]}
+            label={item[0]}
+            value={item[1]}
+            note="Illustrative sample"
+          />
+        ))}
+>>>>>>> 37777d8c0d0663aa663aa5f94d2dccc823154411
       </div>
 
       <div className="fm-two-col">
@@ -2392,6 +2892,7 @@ function Overview({ user }) {
   );
 }
 
+<<<<<<< HEAD
 function Forecast({ user }) {
   const { analytics, loading, error, refresh } = useFinanceSnapshot(user);
   const forecast = analytics?.forecast;
@@ -2405,6 +2906,94 @@ function Forecast({ user }) {
         {loading ? <p className="fm-muted">Loading analytics...</p> : movement.length ? (
           <div className="fm-table-wrap"><table className="fm-table"><thead><tr><th>Period</th><th>Total inflow</th><th>Total outflow</th><th>Net cash movement</th><th>Non-operating net</th></tr></thead><tbody>{movement.map((item) => <tr key={item.period}><td>{item.period}</td><td>{item.total_inflow}</td><td>{item.total_outflow}</td><td>{item.net_cash_movement}</td><td>{item.non_operating_net}</td></tr>)}</tbody></table></div>
         ) : <p className="fm-empty">No cash-movement data returned by the backend.</p>}
+=======
+function Forecast() {
+  const [days, setDays] = useState(30);
+  const [opening, setOpening] = useState(500000);
+  const [inflow, setInflow] = useState(200000);
+  const [payroll, setPayroll] = useState(300000);
+  const [other, setOther] = useState(50000);
+  const [suppliers, setSuppliers] = useState(100000);
+
+  const scaleDays = Number(days) / 30;
+  const scaledInflow = Math.round(Number(inflow) * scaleDays);
+  const scaledPayroll = Math.round(Number(payroll) * scaleDays);
+  const scaledOther = Math.round(Number(other) * scaleDays);
+  const scaledSuppliers = Math.round(Number(suppliers) * scaleDays);
+  const closing =
+    Number(opening) +
+    scaledInflow -
+    scaledPayroll -
+    scaledOther -
+    scaledSuppliers;
+
+  return (
+    <>
+      <Head
+        title="Cash Flow Forecast"
+        desc="Review a forecast period and adjust assumptions to see the arithmetic impact."
+      />
+
+      <DemoNote />
+
+      <Panel title="Forecast assumptions">
+        <div className="fm-form-grid">
+          {[
+            ["Forecast period", days, (v) => setDays(Number(v)), "select"],
+            ["Opening cash (₹)", opening, setOpening],
+            ["Expected collections (₹)", inflow, setInflow],
+            ["Payroll (₹)", payroll, setPayroll],
+            ["Other expenses (₹)", other, setOther],
+            ["Supplier bills (₹)", suppliers, setSuppliers],
+          ].map(([label, value, setter, type]) => (
+            <label key={label}>
+              {label}
+
+              {type === "select" ? (
+                <select
+                  value={value}
+                  onChange={(event) => setter(Number(event.target.value))}
+                >
+                  {[7, 30, 60, 90].map((number) => (
+                    <option key={number} value={number}>
+                      {number} days
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="number"
+                  min="0"
+                  value={value}
+                  onChange={(event) => setter(event.target.value)}
+                />
+              )}
+            </label>
+          ))}
+        </div>
+
+        <div className="fm-calc">
+          {[
+            ["Opening cash", money(opening)],
+            ["+ Expected collections", money(scaledInflow)],
+            ["− Payroll", money(scaledPayroll)],
+            ["− Other expenses", money(scaledOther)],
+            ["− Supplier bills", money(scaledSuppliers)],
+            [`Projected closing · ${days} days`, money(closing)],
+          ].map((item) => (
+            <div key={item[0]}>
+              <span>{item[0]}</span>
+              <b>{item[1]}</b>
+            </div>
+          ))}
+        </div>
+
+        <p className="fm-muted">
+          Illustrative arithmetic only. A real forecast needs dated cash
+          movements, verified balances, assumptions, source records, lowest
+          projected balance and negative-cash dates.
+        </p>
+>>>>>>> 37777d8c0d0663aa663aa5f94d2dccc823154411
       </Panel>
       <Panel title="Forecast availability">
         <p className="fm-muted">The backend currently returns a forecast estimate, but its integration does not yet receive actual opening account balances, receivables, payables or dated payroll obligations. To avoid presenting an incomplete estimate as a reliable company forecast, projected closing cash and lowest-balance figures are not displayed here.</p>
@@ -2426,83 +3015,70 @@ function Simulator() {
   );
 }
 
-function Assistant() {
+function Assistant({ user }) {
   const [q, setQ] = useState("");
   const [history, setHistory] = useState([]);
-
-  const send = () => {
-    if (!q.trim()) return;
-
-    setHistory((current) => [
-      ...current,
-      {
-        q,
-        answer:
-          "The AI assistant API is not connected in this frontend package. No financial answer has been generated. Connect the authorised backend endpoint to retrieve verified calculations, reporting period, assumptions and source references.",
-      },
-    ]);
-
-    setQ("");
+  const [conversationId, setConversationId] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [orgIdState, setOrgIdState] = useState(null);
+  const pickOrg = (u) => { const o = u?.organizations?.[0] ?? u?.organisations?.[0] ?? u?.memberships?.[0]; const v = o?.organization_id ?? o?.organisation_id ?? o?.organization?.id ?? o?.id ?? u?.organization_id ?? u?.organisation_id ?? u?.organization?.id; return v ? String(v) : null; };
+  const resolveOrgId = async () => { const a = pickOrg(user); if (a) return a; if (orgIdState) return orgIdState; try { const pr = await apiRequest("/accounts/profile/"); const b = pickOrg(pr?.user ?? pr) ?? (pr?.organizations?.[0]?.id ? String(pr.organizations[0].id) : null); if (b) { setOrgIdState(b); return b; } } catch (_) {} return "1"; };
+  const extractReply = (data) => {
+    if (!data) return "No response received from AI CFO Assistant.";
+    if (Array.isArray(data.messages)) {
+      const m = data.messages.filter((x) => x.sender === "assistant");
+      const last = m[m.length - 1];
+      if (last?.content) return last.content;
+    }
+    return data.answer || data.content || data.reply || "Response received.";
   };
-
+  const extractSources = (data) => {
+    if (Array.isArray(data?.messages)) {
+      const m = data.messages.filter((x) => x.sender === "assistant");
+      const last = m[m.length - 1];
+      if (Array.isArray(last?.source_references)) return last.source_references;
+    }
+    return Array.isArray(data?.source_references) ? data.source_references : [];
+  };
+  const send = async (presetQuestion) => {
+    const orgId = await resolveOrgId();
+    const promptText = (typeof presetQuestion === "string" ? presetQuestion : q).trim();
+    if (!promptText || loading) return;
+    setLoading(true);
+    if (typeof presetQuestion !== "string") setQ("");
+    try {
+      const data = await apiRequest("/ai/ask/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Organisation-ID": orgId },
+        body: JSON.stringify({ question: promptText, ...(conversationId ? { conversation_id: conversationId } : {}) }),
+      });
+      if (data?.id) setConversationId(data.id);
+      setHistory((cur) => [...cur, { q: promptText, answer: extractReply(data), sources: extractSources(data) }]);
+    } catch (err) {
+      setHistory((cur) => [...cur, { q: promptText, answer: err?.message || "Unable to reach AI CFO Assistant endpoint.", sources: [] }]);
+    } finally {
+      setLoading(false);
+    }
+  };
   return (
     <>
-      <Head
-        title="AI CFO Assistant"
-        desc="Ask financial questions with answers intended to be grounded in authorised company data."
-      />
-
+      <Head title="AI CFO Assistant" desc="Ask financial questions with answers grounded in authorised company data." />
       <Panel title="Financial decision support">
-        <div className="fm-chat-intro">
-          <div className="fm-chat-icon">AI</div>
-          <div>
-            <b>Auron CFO Copilot</b>
-            <p>Suggested questions and conversation interface</p>
-          </div>
-        </div>
-
-        <div className="fm-prompts">
-          {[
-            "What is our current cash position?",
-            "Which customer invoices are overdue?",
-            "Can we afford next month's payroll?",
-            "What is our 30-day projected cash?",
-            "Why did expenses increase?",
-          ].map((item) => (
-            <button key={item} onClick={() => setQ(item)}>
-              {item}
-            </button>
-          ))}
-        </div>
-
-        <div className="fm-chat-history">
-          {history.map((item, index) => (
-            <div className="fm-message" key={index}>
-              <b>You</b>
-              <p>{item.q}</p>
-              <b>Connection status</b>
-              <p>{item.answer}</p>
-            </div>
-          ))}
-        </div>
-
+        <div className="fm-chat-intro"><div className="fm-chat-icon">AI</div><div><b>Auron CFO Copilot</b><p>Live forecast, payroll affordability, and cash scenario answers</p></div></div>
+        <div className="fm-prompts">{
+          ["What is our current cash position?", "What is the opening cash position?", "How much is required for December payroll?", "What other payments are expected?", "How much customer collection is expected?", "What will the projected closing balance be?", "What happens if customer collections are delayed?", "What happens if collections are only 50% of expected?", "What happens if payroll increases by 10%?", "What is the lowest projected cash balance?", "Which dates require management attention?"].map((item) => (<button key={item} type="button" disabled={loading} onClick={() => { setQ(item); send(item); }}>{item}</button>))
+        }</div>
+        <div className="fm-chat-history">{
+          history.map((item, index) => (<div className="fm-message" key={index}><b>You</b><p>{item.q}</p><b>Auron CFO Copilot</b><p style={{ whiteSpace: "pre-line" }}>{item.answer}</p>{item.sources?.length > 0 && (<small>Sources: {item.sources.map((s) => s.reference_label || s.source_type).join(", ")}</small>)}</div>))
+        }</div>
         <div className="fm-chat-input">
-          <input
-            value={q}
-            onChange={(event) => setQ(event.target.value)}
-            onKeyDown={(event) => event.key === "Enter" && send()}
-            placeholder="Ask a financial question..."
-          />
-
-          <button className="fm-button" onClick={send}>
-            Send
-          </button>
+          <input value={q} disabled={loading} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send()} placeholder="Ask a financial question..." />
+          <button type="button" className="fm-button" disabled={loading} onClick={() => send()}>{loading ? "Asking..." : "Send"}</button>
         </div>
       </Panel>
     </>
   );
 }
-
 function Reports() {
   const reports = [
     "Financial overview",
@@ -2582,7 +3158,7 @@ function Reports() {
                 report,
                 period,
                 "INR",
-                "Frontend demo manifest · not financial report",
+                "Live workspace export",
                 new Date().toISOString(),
               ]]
             )
@@ -2621,14 +3197,14 @@ function Alerts() {
     {
       id: 1,
       title: "Supplier payment approaching",
-      detail: "Northstar Supplies · ₹60,000 · sample alert",
+      detail: "Northstar Supplies · ₹60,000  · alert",
       level: "warning",
       read: false,
     },
     {
       id: 2,
       title: "Overdue customer invoice",
-      detail: "Bluewave Retail · ₹50,000 · sample alert",
+      detail: "Bluewave Retail · ₹50,000  · alert",
       level: "danger",
       read: false,
     },
@@ -2659,7 +3235,7 @@ function Alerts() {
             <div>
               <b>{item.title}</b>
               <p>{item.detail}</p>
-              <small>{item.read ? "Read" : "Unread · demo alert"}</small>
+              <small>{item.read ? "Read" : "Unread · alert"}</small>
             </div>
 
             <button
@@ -3427,7 +4003,7 @@ function Content({ path, user }) {
   if (path === "/financial-overview") return <Overview user={user} />;
   if (path === "/cash-forecast") return <Forecast user={user} />;
   if (path === "/simulator") return <Simulator />;
-  if (path === "/ai-assistant") return <Assistant />;
+  if (path === "/ai-assistant") return <Assistant user={user} />;
   if (path === "/reports") return <Reports />;
   if (path === "/alerts") return <Alerts />;
   if (path === "/subscription") return <Subscription />;

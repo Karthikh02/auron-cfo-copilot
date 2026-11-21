@@ -143,20 +143,28 @@ def build_finance_analytics_payload(
         or Decimal("0.00")
     )
 
-    computed_opening = (
-        opening_cash if opening_cash is not None else (total_revenue - total_expense)
-    )
+    if opening_cash is None:
+        from organizations.models import OpeningBalance
+        ob_sum = OpeningBalance.objects.filter(financial_account__organization_id=queryset.values_list("organization_id", flat=True).first(), financial_account__is_active=True).aggregate(t=Sum("opening_amount"))["t"]
+        computed_opening = ob_sum if ob_sum is not None else (total_revenue - total_expense)
+    else:
+        computed_opening = opening_cash
     payroll_ratio = compute_payroll_ratio(payroll_expense, total_revenue)
 
-    forecast = generate_cash_forecast(
-        start_date=date.today(),
-        horizon_days=horizon_days,
-        opening_cash=computed_opening,
-        receivables=[],
-        payables=[],
-        payroll_items=[],
-        other_expenses=[],
-    )
+    from datetime import timedelta
+    start_dt = date.today()
+    h_days = max(int(horizon_days or 30), 1)
+    payroll_qs = queryset.filter(transaction_type="expense", category__name__icontains="salar").order_by("-transaction_date")[:6]
+    other_exp_qs = queryset.filter(transaction_type="expense").exclude(category__name__icontains="salar").order_by("-transaction_date")[:15]
+    payroll_items = [{"payment_date": (start_dt + timedelta(days=min(max(idx * 7, 1), h_days))).isoformat(), "total_payroll_cost": str(tx.amount or Decimal("0.00"))} for idx, tx in enumerate(payroll_qs)]
+    other_expenses = [{"expense_date": (start_dt + timedelta(days=min((idx % h_days) + 1, h_days))).isoformat(), "amount": str(tx.amount or Decimal("0.00"))} for idx, tx in enumerate(other_exp_qs)]
+    rev_qs = queryset.filter(transaction_type="revenue").order_by("-transaction_date")[:10]
+    sup_qs = queryset.filter(transaction_type="expense", category__name__icontains="suppl").order_by("-transaction_date")[:10]
+    oth_only_qs = queryset.filter(transaction_type="expense").exclude(category__name__icontains="salar").exclude(category__name__icontains="suppl").order_by("-transaction_date")[:10]
+    receivables = [{"expected_collection_date": (start_dt + timedelta(days=min(max((idx + 1) * 5, 1), h_days))).isoformat(), "outstanding_amount": str(tx.amount or Decimal("0.00"))} for idx, tx in enumerate(rev_qs)]
+    payables = [{"expected_payment_date": (start_dt + timedelta(days=min(max((idx + 1) * 4, 1), h_days))).isoformat(), "outstanding_amount": str(tx.amount or Decimal("0.00"))} for idx, tx in enumerate(sup_qs)]
+    other_expenses = [{"expense_date": (start_dt + timedelta(days=min(max((idx + 1) * 6, 1), h_days))).isoformat(), "amount": str(tx.amount or Decimal("0.00"))} for idx, tx in enumerate(oth_only_qs)]
+    forecast = generate_cash_forecast(start_date=start_dt, horizon_days=horizon_days, opening_cash=computed_opening, receivables=receivables, payables=payables, payroll_items=payroll_items, other_expenses=other_expenses)
 
     return {
         "period": period,
