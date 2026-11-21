@@ -36,8 +36,9 @@ if DE_ENGINE_PATH is not None and str(DE_ENGINE_PATH) not in sys.path:
 
 from pipelines.categorisation import categorise_transactions  # noqa: E402
 from analytics.quality_metrics import compute_data_quality_summary  # noqa: E402
-from analytics.aggregations import aggregate_cash_movement, compute_payroll_ratio  # noqa: E402
+from analytics.aggregations import aggregate_cash_movement, compute_ageing_and_concentration, compute_budget_variance, compute_payroll_ratio  # noqa: E402
 from analytics.forecast_prep import generate_cash_forecast  # noqa: E402
+from analytics.trends import aggregate_by_category, aggregate_by_department, compute_mom_growth, evaluate_mandatory_december_scenarios  # noqa: E402
 
 
 def suggest_category_for_row(
@@ -166,11 +167,54 @@ def build_finance_analytics_payload(
     other_expenses = [{"expense_date": (start_dt + timedelta(days=min(max((idx + 1) * 6, 1), h_days))).isoformat(), "amount": str(tx.amount or Decimal("0.00"))} for idx, tx in enumerate(oth_only_qs)]
     forecast = generate_cash_forecast(start_date=start_dt, horizon_days=horizon_days, opening_cash=computed_opening, receivables=receivables, payables=payables, payroll_items=payroll_items, other_expenses=other_expenses)
 
+    expense_records = [r for r in de_records if Decimal(str(r.get("amount_out", "0.00"))) > Decimal("0.00")]
+    category_breakdown = [
+        {"category": item["category"], "total_amount": str(item["total_amount"])}
+        for item in aggregate_by_category(expense_records, amount_field="amount_out")
+    ]
+    mom_growth_pct = None
+    if len(cash_movement) >= 2:
+        prev_net = cash_movement[-2].get("net_cash_movement")
+        curr_net = cash_movement[-1].get("net_cash_movement")
+        mom_val = compute_mom_growth(curr_net, prev_net)
+        mom_growth_pct = str(mom_val) if mom_val is not None else None
+
+    dept_records = []
+    for tx in queryset:
+        amt = tx.amount or Decimal("0.00")
+        is_rev = tx.transaction_type == "revenue"
+        dept_name = getattr(getattr(tx, "branch", None), "name", None) or "General"
+        dept_records.append({
+            "department": dept_name,
+            "amount_out": Decimal("0.00") if is_rev else amt,
+        })
+    department_breakdown = [
+        {"department": d["department"], "total_amount": str(d["total_amount"])}
+        for d in aggregate_by_department(dept_records, amount_field="amount_out")
+    ]
+    budget_variance = compute_budget_variance([], de_records)
+    ageing_summary = compute_ageing_and_concentration([], entity_key="customer_name")
+    f_breakdown = (forecast or {}).get("outflow_breakdown") or {}
+    scenarios_raw = evaluate_mandatory_december_scenarios(
+        opening_cash=computed_opening,
+        expected_collections=(forecast or {}).get("expected_inflows") or Decimal("0.00"),
+        monthly_payroll=f_breakdown.get("payroll") or payroll_expense,
+        other_expenses=f_breakdown.get("other_expenses") or Decimal("0.00"),
+        supplier_bills=f_breakdown.get("suppliers") or Decimal("0.00"),
+    )
+    scenarios = {k: (str(v) if isinstance(v, Decimal) else v) for k, v in scenarios_raw.items()}
+
     return {
         "period": period,
         "cash_movement": cash_movement,
         "payroll_ratio": payroll_ratio,
         "forecast": forecast,
+        "category_breakdown": category_breakdown,
+        "department_breakdown": department_breakdown,
+        "budget_variance": budget_variance,
+        "ageing_summary": ageing_summary,
+        "scenarios": scenarios,
+        "mom_growth_pct": mom_growth_pct,
     }
 
 
