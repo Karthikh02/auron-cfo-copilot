@@ -465,36 +465,281 @@ function Overview({ user }) {
 }
 
 function Forecast({ user }) {
-  const { analytics, loading, error, refresh } = useFinanceSnapshot(user);
-  const forecast = analytics?.forecast;
+  const { organizationId, accounts, openingBalances, transactions, analytics, loading, error, refresh } = useFinanceSnapshot(user);
+  const [horizonDays, setHorizonDays] = useState(30);
+  const [records, setRecords] = useState([]);
+  const [recLoading, setRecLoading] = useState(false);
+  const [collectionRatePct, setCollectionRatePct] = useState("100");
+  const [delayDays, setDelayDays] = useState("0");
+  const [payrollChangePct, setPayrollChangePct] = useState("0");
+  const [overrideEnabled, setOverrideEnabled] = useState(false);
+  const [overrideCash, setOverrideCash] = useState("500000");
+  const [overrideCollections, setOverrideCollections] = useState("200000");
+  const [overridePayroll, setOverridePayroll] = useState("300000");
+  const [overrideSuppliers, setOverrideSuppliers] = useState("100000");
+  const [overrideOtherExp, setOverrideOtherExp] = useState("50000");
+
+  useEffect(() => {
+    let active = true;
+    const loadOps = async () => {
+      if (!organizationId) return;
+      setRecLoading(true);
+      try {
+        const data = await apiRequest(
+          `/finance/records/?organization_id=${encodeURIComponent(organizationId)}`,
+          { headers: { "X-Organisation-ID": String(organizationId) } }
+        );
+        if (active) setRecords(Array.isArray(data) ? data : data?.results || []);
+      } catch {
+        if (active) setRecords([]);
+      } finally {
+        if (active) setRecLoading(false);
+      }
+    };
+    loadOps();
+    return () => { active = false; };
+  }, [organizationId]);
+
+  const applyDecemberDemo = () => {
+    setOverrideEnabled(true);
+    setOverrideCash("500000");
+    setOverrideCollections("200000");
+    setOverridePayroll("300000");
+    setOverrideSuppliers("100000");
+    setOverrideOtherExp("50000");
+    setCollectionRatePct("100");
+    setDelayDays("0");
+    setPayrollChangePct("0");
+    setHorizonDays(30);
+  };
+
+  const liveCashTotal = accounts.reduce((sum, acc) => {
+    const bal = accountBalance(acc, openingBalances, transactions);
+    return sum + (bal == null ? 0 : bal);
+  }, 0);
+
+  const openReceivables = records
+    .filter((r) => r.record_type === "receivable" && !["paid", "received", "closed"].includes(r.status))
+    .reduce((sum, r) => sum + Number(r.outstanding ?? r.amount ?? 0), 0);
+
+  const openPayables = records
+    .filter((r) => r.record_type === "payable" && !["paid", "closed"].includes(r.status))
+    .reduce((sum, r) => sum + Number(r.outstanding ?? r.amount ?? 0), 0);
+
+  const payrollTotal = records
+    .filter((r) => r.record_type === "payroll")
+    .reduce((sum, r) => sum + Number(r.amount || 0), 0);
+
+  const scaleFactor = horizonDays / 30;
+  const baseOpening = overrideEnabled ? Number(overrideCash || 0) : liveCashTotal;
+  const rawCollections = overrideEnabled ? Number(overrideCollections || 0) : openReceivables;
+  const rawPayroll = (overrideEnabled ? Number(overridePayroll || 0) : payrollTotal) * scaleFactor;
+  const rawSuppliers = (overrideEnabled ? Number(overrideSuppliers || 0) : openPayables) * (horizonDays === 30 ? 1 : scaleFactor);
+  const rawOtherExp = (overrideEnabled ? Number(overrideOtherExp || 0) : 0) * scaleFactor;
+
+  const rate = Math.max(0, Number(collectionRatePct || 0)) / 100;
+  const delay = Math.max(0, Number(delayDays || 0));
+  const payMult = 1 + Number(payrollChangePct || 0) / 100;
+
+  const collectionsDelayedBeyondWindow = delay > horizonDays;
+  const effectiveCollections = collectionsDelayedBeyondWindow ? 0 : rawCollections * rate;
+  const effectivePayroll = rawPayroll * payMult;
+  const totalInflows = effectiveCollections;
+  const totalOutflows = effectivePayroll + rawSuppliers + rawOtherExp;
+  const closingCash = baseOpening + totalInflows - totalOutflows;
+
+  const midCash = baseOpening + effectiveCollections * 0.5 - rawSuppliers * 0.5 - rawOtherExp * 0.5;
+  const afterBillsCash = baseOpening + effectiveCollections * 0.5 - rawSuppliers - rawOtherExp;
+  const lowestProjectedCash = Math.min(baseOpening, midCash, afterBillsCash, closingCash);
+
+  const today = new Date();
+  const addDaysStr = (d) => {
+    const dt = new Date(today.getTime() + d * 86400000);
+    return dt.toISOString().slice(0, 10);
+  };
+  const lowestDate =
+    lowestProjectedCash === closingCash
+      ? addDaysStr(horizonDays)
+      : lowestProjectedCash === afterBillsCash
+      ? addDaysStr(Math.max(1, Math.round(horizonDays * 0.7)))
+      : lowestProjectedCash === midCash
+      ? addDaysStr(Math.max(1, Math.round(horizonDays * 0.5)))
+      : addDaysStr(0);
+
+  const attentionDates = [];
+  if (lowestProjectedCash < 0 || closingCash < 0) {
+    attentionDates.push(`${lowestDate}: Projected cash negative (${money(lowestProjectedCash, "INR")}) - review collections and outflows`);
+  }
+  if (collectionsDelayedBeyondWindow && rawCollections > 0) {
+    attentionDates.push(`${addDaysStr(horizonDays)}: ${money(rawCollections, "INR")} collections delayed past ${horizonDays}-day window`);
+  }
+  if (!overrideEnabled && payrollTotal === 0) {
+    attentionDates.push(`${addDaysStr(Math.min(25, horizonDays))}: No payroll records entered yet - verify upcoming payroll obligation`);
+  }
+  if (!attentionDates.length) {
+    attentionDates.push(`${addDaysStr(horizonDays)}: Monitor collection timing through ${addDaysStr(horizonDays)}`);
+  }
+
+  const missingNotes = [];
+  if (!overrideEnabled && !accounts.length) missingNotes.push("No bank/cash accounts configured");
+  if (!overrideEnabled && payrollTotal === 0) missingNotes.push("No payroll records found");
+  if (!overrideEnabled && openReceivables === 0) missingNotes.push("No open receivables found");
+  if (!overrideEnabled && openPayables === 0) missingNotes.push("No open payables found");
+
   const movement = analytics?.cash_movement || [];
 
   return (
     <>
-      <Head title="Cash Flow Forecast" desc="Cash-movement analytics supplied by the backend Data Engineer integration." action={<button className="fm-button fm-button-secondary" onClick={refresh} disabled={loading}>{loading ? "Refreshing..." : "Refresh data"}</button>} />
+      <Head
+        title="Cash Flow Forecast"
+        desc="7, 30, 60 and 90-day cash projections with scenario stress controls."
+        action={
+          <div className="fm-row-actions">
+            <button className="fm-button fm-button-secondary" type="button" onClick={applyDecemberDemo}>
+              December Payroll Demo (5L)
+            </button>
+            <button className="fm-button fm-button-secondary" type="button" onClick={refresh} disabled={loading || recLoading}>
+              {loading || recLoading ? "Refreshing..." : "Refresh data"}
+            </button>
+          </div>
+        }
+      />
+
       {error && <p className="fm-warning">{error}</p>}
+
+      <Panel title="Forecast window and scenario controls">
+        <div className="fm-toolbar">
+          {[7, 30, 60, 90].map((d) => (
+            <button
+              key={d}
+              type="button"
+              className={horizonDays === d ? "fm-button" : "fm-button fm-button-secondary"}
+              onClick={() => setHorizonDays(d)}
+            >
+              {d}-day
+            </button>
+          ))}
+        </div>
+        <div className="fm-form-grid">
+          <label>
+            Collection rate (%)
+            <input className="fm-search" type="number" min="0" max="200" step="5" value={collectionRatePct} onChange={(e) => setCollectionRatePct(e.target.value)} />
+          </label>
+          <label>
+            Collection delay (days)
+            <input className="fm-search" type="number" min="0" max="120" step="1" value={delayDays} onChange={(e) => setDelayDays(e.target.value)} />
+          </label>
+          <label>
+            Payroll change (%)
+            <input className="fm-search" type="number" min="-100" max="200" step="5" value={payrollChangePct} onChange={(e) => setPayrollChangePct(e.target.value)} />
+          </label>
+          <label>
+            <input type="checkbox" checked={overrideEnabled} onChange={(e) => setOverrideEnabled(e.target.checked)} /> Use custom / scenario inputs (non-destructive)
+          </label>
+        </div>
+        {overrideEnabled && (
+          <div className="fm-form-grid">
+            <label>Opening cash (INR)<input className="fm-search" type="number" value={overrideCash} onChange={(e) => setOverrideCash(e.target.value)} /></label>
+            <label>Expected collections (INR)<input className="fm-search" type="number" value={overrideCollections} onChange={(e) => setOverrideCollections(e.target.value)} /></label>
+            <label>Monthly payroll (INR)<input className="fm-search" type="number" value={overridePayroll} onChange={(e) => setOverridePayroll(e.target.value)} /></label>
+            <label>Supplier bills (INR)<input className="fm-search" type="number" value={overrideSuppliers} onChange={(e) => setOverrideSuppliers(e.target.value)} /></label>
+            <label>Other expenses (INR)<input className="fm-search" type="number" value={overrideOtherExp} onChange={(e) => setOverrideOtherExp(e.target.value)} /></label>
+          </div>
+        )}
+      </Panel>
+
+      <div className="fm-kpi-grid">
+        <Stat label="Opening cash" value={money(baseOpening, "INR")} note={overrideEnabled ? "Scenario / manual input" : "From live accounts"} />
+        <Stat label="Total inflows" value={money(totalInflows, "INR")} note={collectionsDelayedBeyondWindow ? "Delayed past window" : `${collectionRatePct}% of expected collections`} />
+        <Stat label="Total outflows" value={money(totalOutflows, "INR")} note={`Payroll ${money(effectivePayroll, "INR")} + Bills ${money(rawSuppliers, "INR")} + Other ${money(rawOtherExp, "INR")}`} />
+        <Stat label={`${horizonDays}-day closing cash`} value={money(closingCash, "INR")} note="Opening + Inflows - Outflows" />
+        <Stat label="Lowest projected cash" value={money(lowestProjectedCash, "INR")} note={`Est. date: ${lowestDate}`} />
+      </div>
+
+      <Panel title="Calculation breakdown, dates needing attention and assumptions">
+        <div className="fm-result"><span>Formula</span><b>{`${money(baseOpening, "INR")} + ${money(totalInflows, "INR")} - ${money(totalOutflows, "INR")} = ${money(closingCash, "INR")}`}</b></div>
+        <div className="fm-result"><span>Dates requiring attention</span><b>{attentionDates.join(" | ")}</b></div>
+        <div className="fm-result"><span>Confidence and assumptions</span><b>{`Forecast estimate (${horizonDays}d); collections depend on receipt timing. ${missingNotes.length ? "Missing: " + missingNotes.join(", ") : "Live records loaded."}`}</b></div>
+      </Panel>
+
       <Panel title="Historical cash movement">
         {loading ? <p className="fm-muted">Loading analytics...</p> : movement.length ? (
           <div className="fm-table-wrap"><table className="fm-table"><thead><tr><th>Period</th><th>Total inflow</th><th>Total outflow</th><th>Net cash movement</th><th>Non-operating net</th></tr></thead><tbody>{movement.map((item) => <tr key={item.period}><td>{item.period}</td><td>{item.total_inflow}</td><td>{item.total_outflow}</td><td>{item.net_cash_movement}</td><td>{item.non_operating_net}</td></tr>)}</tbody></table></div>
         ) : <p className="fm-empty">No cash-movement data returned by the backend.</p>}
       </Panel>
-      <Panel title="Forecast availability">
-        <p className="fm-muted">The backend currently returns a forecast estimate, but its integration does not yet receive actual opening account balances, receivables, payables or dated payroll obligations. To avoid presenting an incomplete estimate as a reliable company forecast, projected closing cash and lowest-balance figures are not displayed here.</p>
-        <div className="fm-result"><span>Data Engineer response</span><b>{forecast ? "Received" : "Not available"}</b></div>
-        <div className="fm-result"><span>Forecast window</span><b>{forecast?.forecast_window_days ? `${forecast.forecast_window_days} days` : "—"}</b></div>
-        <div className="fm-result"><span>Receivables / payables inputs</span><b>Not connected</b></div>
-      </Panel>
     </>
   );
 }
 
-function Simulator() {
+function Simulator({ user }) {
+  const { organizationId } = useFinanceSnapshot(user);
+  const [revPct, setRevPct] = useState("10");
+  const [expPct, setExpPct] = useState("0");
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const runSimulation = async (e) => {
+    if (e) e.preventDefault();
+    if (!organizationId) return;
+    setLoading(true);
+    setError("");
+    try {
+      const data = await apiRequest(`/finance/simulator/?organization_id=${encodeURIComponent(organizationId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Organisation-ID": String(organizationId) },
+        body: JSON.stringify({
+          organization_id: Number(organizationId),
+          revenue_change_pct: Number(revPct || 0),
+          expense_change_pct: Number(expPct || 0),
+        }),
+      });
+      setResult(data);
+    } catch (err) {
+      setError(err?.message || "Could not run simulation.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (organizationId && !result) runSimulation();
+  }, [organizationId]);
+
   return (
-    <BackendUnavailable
-      title="What-if Simulator"
-      desc="Compare independent financial scenarios."
-      reason="The current backend exposes transaction analytics and a baseline forecast, but no scenario endpoint to persist assumptions or calculate scenario overrides. Demo numbers have been removed to avoid confusing them with company financial data."
-    />
+    <>
+      <Head title="What-if Simulator" desc="Compare current-month baseline vs projected revenue and expense changes." />
+      {error && <p className="fm-warning">{error}</p>}
+      <Panel title="Scenario assumptions">
+        <form onSubmit={runSimulation} className="fm-form-grid">
+          <label>
+            Revenue change (%)
+            <input className="fm-search" type="number" step="0.1" min="-500" max="500" value={revPct} onChange={(e) => setRevPct(e.target.value)} />
+          </label>
+          <label>
+            Expense change (%)
+            <input className="fm-search" type="number" step="0.1" min="-500" max="500" value={expPct} onChange={(e) => setExpPct(e.target.value)} />
+          </label>
+          <button className="fm-button" type="submit" disabled={loading}>
+            {loading ? "Calculating..." : "Run scenario"}
+          </button>
+        </form>
+      </Panel>
+      {result && (
+        <>
+          <div className="fm-kpi-grid">
+            <Stat label="Baseline net income" value={money(result.baseline?.net_income, "INR")} note={`Rev ${money(result.baseline?.revenue, "INR")} - Exp ${money(result.baseline?.expenses, "INR")}`} />
+            <Stat label="Scenario net income" value={money(result.scenario?.net_income, "INR")} note={`Rev ${money(result.scenario?.revenue, "INR")} - Exp ${money(result.scenario?.expenses, "INR")}`} />
+            <Stat
+              label="Net impact"
+              value={money(Number(result.scenario?.net_income || 0) - Number(result.baseline?.net_income || 0), "INR")}
+              note={`${result.assumptions?.revenue_change_pct ?? 0}% rev / ${result.assumptions?.expense_change_pct ?? 0}% exp`}
+            />
+          </div>
+          {result.note && <p className="fm-muted">{result.note}</p>}
+        </>
+      )}
+    </>
   );
 }
 
@@ -562,111 +807,78 @@ function Assistant({ user }) {
     </>
   );
 }
-function Reports() {
-  const reports = [
-    "Financial overview",
-    "Cash position",
-    "7 / 30 / 60 / 90-day forecasts",
-    "Revenue summary",
-    "Expense summary",
-    "Receivables ageing",
-    "Payables ageing",
-    "Payroll cost summary",
-    "Budget versus actual",
-    "Department spending",
-    "Cash runway",
-    "Scenario comparison",
-    "Financial health summary",
-    "Monthly management report",
+function Reports({ user }) {
+  const { organizationId } = useFinanceSnapshot(user);
+  const reportTypes = [
+    { key: "all", label: "All finance operations records" },
+    { key: "receivable", label: "Receivables ageing and invoices" },
+    { key: "payable", label: "Payables ageing and bills" },
+    { key: "payroll", label: "Payroll cost summary" },
+    { key: "budget", label: "Budget versus actual" },
   ];
+  const [kind, setKind] = useState("all");
+  const [period, setPeriod] = useState("");
+  const [downloading, setDownloading] = useState(false);
+  const [error, setError] = useState("");
 
-  const [report, setReport] = useState(reports[0]);
-  const [period, setPeriod] = useState("2026-11");
+  const downloadReport = async () => {
+    if (!organizationId) return;
+    setDownloading(true);
+    setError("");
+    try {
+      const base = (import.meta.env.VITE_API_URL || `http://${window.location.hostname}:8000/api`).replace(/\/$/, "");
+      const params = new URLSearchParams({ type: kind, organization_id: String(organizationId) });
+      if (period.trim()) params.set("period", period.trim());
+      const res = await fetch(`${base}/finance/reports/export/?${params.toString()}`, {
+        credentials: "include",
+        headers: { "X-Organisation-ID": String(organizationId) },
+      });
+      if (!res.ok) throw new Error(`Export failed (HTTP ${res.status})`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `auron-${kind}-report.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err?.message || "Could not export report.");
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   return (
     <>
-      <Head
-        title="Reports"
-        desc="Select a management report and export a clearly labelled sample manifest."
-      />
-
-      <DemoNote />
-
-      <Panel title="Report generation">
+      <Head title="Reports" desc="Export live finance records from Django to CSV." />
+      {error && <p className="fm-warning">{error}</p>}
+      <Panel title="Report export">
         <div className="fm-form-grid">
           <label>
             Report type
-            <select
-              value={report}
-              onChange={(event) => setReport(event.target.value)}
-            >
-              {reports.map((item) => (
-                <option key={item}>{item}</option>
+            <select value={kind} onChange={(e) => setKind(e.target.value)}>
+              {reportTypes.map((r) => (
+                <option key={r.key} value={r.key}>{r.label}</option>
               ))}
             </select>
           </label>
-
           <label>
-            Reporting period
-            <input
-              type="month"
-              value={period}
-              onChange={(event) => setPeriod(event.target.value)}
-            />
-          </label>
-
-          <label>
-            Format
-            <select defaultValue="CSV">
-              <option>CSV</option>
-              <option disabled>PDF · requires report service</option>
-              <option disabled>Excel · requires report service</option>
-            </select>
+            Period (optional YYYY-MM)
+            <input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} />
           </label>
         </div>
-
-        <button
-          className="fm-button"
-          onClick={() =>
-            exportCSV(
-              "auron-report-manifest.csv",
-              [
-                "Report",
-                "Period",
-                "Currency",
-                "Data classification",
-                "Generated on",
-              ],
-              [[
-                report,
-                period,
-                "INR",
-                "Live workspace export",
-                new Date().toISOString(),
-              ]]
-            )
-          }
-        >
-          Download CSV manifest
+        <button className="fm-button" type="button" onClick={downloadReport} disabled={downloading}>
+          {downloading ? "Exporting..." : "Download CSV report"}
         </button>
-
-        <p className="fm-muted">
-          This exports report metadata only, not calculated financial report
-          content. Secure PDF/Excel/CSV report generation requires backend data
-          and export services.
-        </p>
       </Panel>
-
       <Panel title="Available report catalogue">
         <div className="fm-report-grid">
-          {reports.map((item) => (
-            <button
-              className={report === item ? "fm-report active" : "fm-report"}
-              key={item}
-              onClick={() => setReport(item)}
-            >
-              {item}
-              <span>›</span>
+          {reportTypes.map((r) => (
+            <button className={kind === r.key ? "fm-report active" : "fm-report"} key={r.key} onClick={() => setKind(r.key)}>
+              {r.label}
+              <span>-</span>
             </button>
           ))}
         </div>
@@ -675,74 +887,72 @@ function Reports() {
   );
 }
 
-function Alerts() {
-  const [items, setItems] = useState([
-    {
-      id: 1,
-      title: "Supplier payment approaching",
-      detail: "Northstar Supplies · ₹60,000  · alert",
-      level: "warning",
-      read: false,
-    },
-    {
-      id: 2,
-      title: "Overdue customer invoice",
-      detail: "Bluewave Retail · ₹50,000  · alert",
-      level: "danger",
-      read: false,
-    },
-    {
-      id: 3,
-      title: "Forecast requires review",
-      detail: "Confirm expected collections before relying on projected cash.",
-      level: "info",
-      read: true,
-    },
-  ]);
+function Alerts({ user }) {
+  const { organizationId } = useFinanceSnapshot(user);
+  const [alerts, setAlerts] = useState([]);
+  const [readIds, setReadIds] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const loadAlerts = async () => {
+    if (!organizationId) return;
+    setLoading(true);
+    setError("");
+    try {
+      const data = await apiRequest(`/finance/alerts/?organization_id=${encodeURIComponent(organizationId)}`, {
+        headers: { "X-Organisation-ID": String(organizationId) },
+      });
+      setAlerts(Array.isArray(data?.alerts) ? data.alerts : []);
+    } catch (err) {
+      setError(err?.message || "Could not load alerts.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadAlerts();
+  }, [organizationId]);
 
   return (
     <>
       <Head
-        title="Alerts & Notifications"
-        desc="Review alerts and mark sample notifications as read."
+        title="Alerts and Notifications"
+        desc="Overdue and upcoming receivable/payable alerts from Django."
+        action={
+          <button className="fm-button fm-button-secondary" onClick={loadAlerts} disabled={loading}>
+            {loading ? "Refreshing..." : "Refresh"}
+          </button>
+        }
       />
-
-      <DemoNote />
-
+      {error && <p className="fm-warning">{error}</p>}
       <div className="fm-alert-list">
-        {items.map((item) => (
-          <article
-            className={`fm-alert ${item.level}`}
-            key={item.id}
-          >
-            <div>
-              <b>{item.title}</b>
-              <p>{item.detail}</p>
-              <small>{item.read ? "Read" : "Unread · alert"}</small>
-            </div>
-
-            <button
-              className="fm-button fm-button-secondary"
-              onClick={() =>
-                setItems((current) =>
-                  current.map((row) =>
-                    row.id === item.id
-                      ? { ...row, read: !row.read }
-                      : row
-                  )
-                )
-              }
-            >
-              {item.read ? "Mark unread" : "Mark read"}
-            </button>
-          </article>
-        ))}
+        {loading ? (
+          <p className="fm-muted">Loading backend alerts...</p>
+        ) : alerts.length ? (
+          alerts.map((item) => {
+            const isRead = Boolean(readIds[item.id]);
+            const cssLevel = item.level === "critical" ? "danger" : item.level || "warning";
+            return (
+              <article className={`fm-alert ${cssLevel}`} key={item.id}>
+                <div>
+                  <b>{item.message}</b>
+                  <p>{`${item.record_type?.toUpperCase() || "ITEM"} | Due ${item.due_date || "-"} | Outstanding ${money(item.amount, "INR")}`}</p>
+                  <small>{isRead ? "Read" : `Unread | ${item.level}`}</small>
+                </div>
+                <button
+                  className="fm-button fm-button-secondary"
+                  onClick={() => setReadIds((prev) => ({ ...prev, [item.id]: !isRead }))}
+                >
+                  {isRead ? "Mark unread" : "Mark read"}
+                </button>
+              </article>
+            );
+          })
+        ) : (
+          <p className="fm-muted">No overdue or due-within-7-days alerts right now.</p>
+        )}
       </div>
-
-      <p className="fm-muted">
-        Live alert creation, threshold configuration, assignment and
-        deduplication require notification APIs.
-      </p>
     </>
   );
 }
@@ -1478,6 +1688,195 @@ function ImportGuide() {
   );
 }
 
+function FinanceOpsRegister({ path, title, desc, user }) {
+  const { organizationId } = useFinanceSnapshot(user);
+  const typeMap = { "/receivables": "receivable", "/payables": "payable", "/payroll": "payroll", "/budgets": "budget" };
+  const recordType = typeMap[path];
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [form, setForm] = useState({ name: "", reference: "", document_date: "", due_date: "", period: new Date().toISOString().slice(0, 7), department: "", category: "", amount: "", paid_amount: "0", headcount: "0", status: "open" });
+
+  const loadRecords = async () => {
+    if (!organizationId) return;
+    setLoading(true);
+    setError("");
+    try {
+      const data = await apiRequest(
+        `/finance/records/?type=${encodeURIComponent(recordType)}&organization_id=${encodeURIComponent(organizationId)}`,
+        { headers: { "X-Organisation-ID": String(organizationId) } }
+      );
+      setRows(Array.isArray(data) ? data : data?.results || []);
+    } catch (err) {
+      setError(err?.message || "Could not load records.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadRecords();
+  }, [organizationId, recordType]);
+
+  const handleCreate = async (e) => {
+    e.preventDefault();
+    if (!organizationId || !form.name.trim() || form.amount === "") return;
+    setSaving(true);
+    setError("");
+    try {
+      await apiRequest(`/finance/records/?organization_id=${encodeURIComponent(organizationId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Organisation-ID": String(organizationId) },
+        body: JSON.stringify({
+          organization: Number(organizationId),
+          record_type: recordType,
+          name: form.name.trim(),
+          reference: form.reference.trim(),
+          document_date: form.document_date || null,
+          due_date: form.due_date || null,
+          period: form.period.trim(),
+          department: form.department.trim(),
+          category: form.category.trim(),
+          amount: form.amount,
+          paid_amount: recordType === "receivable" || recordType === "payable" ? (form.paid_amount || "0") : "0",
+          headcount: recordType === "payroll" ? Number(form.headcount || 0) : 0,
+          status: form.status,
+        }),
+      });
+      setForm((prev) => ({ ...prev, name: "", reference: "", amount: "", paid_amount: "0", headcount: "0" }));
+      await loadRecords();
+    } catch (err) {
+      setError(err?.message || "Could not save record.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (id) => {
+    if (!organizationId) return;
+    try {
+      await apiRequest(`/finance/records/${id}/?organization_id=${encodeURIComponent(organizationId)}`, {
+        method: "DELETE",
+        headers: { "X-Organisation-ID": String(organizationId) },
+      });
+      await loadRecords();
+    } catch (err) {
+      setError(err?.message || "Could not delete record.");
+    }
+  };
+
+  const filtered = rows.filter((r) =>
+    Object.values(r).some((v) => String(v ?? "").toLowerCase().includes(query.toLowerCase()))
+  );
+  const totalAmount = filtered.reduce((sum, r) => sum + Number(r.amount || 0), 0);
+  const totalOutstanding = filtered.reduce((sum, r) => sum + Number(r.outstanding || 0), 0);
+
+  return (
+    <>
+      <Head
+        title={title}
+        desc={desc}
+        action={
+          <div className="fm-row-actions">
+            <button className="fm-button fm-button-secondary" onClick={loadRecords} disabled={loading}>
+              {loading ? "Refreshing..." : "Refresh"}
+            </button>
+          </div>
+        }
+      />
+      {error && <p className="fm-warning">{error}</p>}
+      <div className="fm-kpi-grid">
+        <Stat label="Backend records" value={loading ? "Loading..." : rows.length} note="Fetched from Django API" />
+        <Stat label="Total amount" value={loading ? "-" : money(totalAmount, "INR")} note={`Filtered ${recordType} records`} />
+        {(recordType === "receivable" || recordType === "payable") && (
+          <Stat label="Total outstanding" value={loading ? "-" : money(totalOutstanding, "INR")} note="Unpaid balance" />
+        )}
+      </div>
+      <Panel title={`Add ${title} record`}>
+        <form onSubmit={handleCreate} className="fm-form-grid">
+          <input className="fm-search" placeholder="Name / Party / Title *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+          <input className="fm-search" placeholder="Reference" value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} />
+          <input className="fm-search" type="number" step="0.01" placeholder="Amount *" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required />
+          {(recordType === "receivable" || recordType === "payable") && (
+            <>
+              <input className="fm-search" type="number" step="0.01" placeholder="Paid amount" value={form.paid_amount} onChange={(e) => setForm({ ...form, paid_amount: e.target.value })} />
+              <input className="fm-search" type="date" value={form.document_date} onChange={(e) => setForm({ ...form, document_date: e.target.value })} />
+              <input className="fm-search" type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} />
+            </>
+          )}
+          {(recordType === "payroll" || recordType === "budget") && (
+            <>
+              <input className="fm-search" placeholder="Period (YYYY-MM)" value={form.period} onChange={(e) => setForm({ ...form, period: e.target.value })} />
+              <input className="fm-search" placeholder="Department" value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} />
+            </>
+          )}
+          {recordType === "budget" && (
+            <input className="fm-search" placeholder="Category" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} />
+          )}
+          {recordType === "payroll" && (
+            <input className="fm-search" type="number" placeholder="Headcount" value={form.headcount} onChange={(e) => setForm({ ...form, headcount: e.target.value })} />
+          )}
+          <select className="fm-search" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+            <option value="open">Open</option>
+            <option value="part_paid">Part paid</option>
+            <option value="paid">Paid</option>
+            <option value="received">Received</option>
+            <option value="overdue">Overdue</option>
+            <option value="active">Active</option>
+            <option value="closed">Closed</option>
+          </select>
+          <button className="fm-button" type="submit" disabled={saving}>
+            {saving ? "Saving..." : "Save record"}
+          </button>
+        </form>
+      </Panel>
+      <Panel title={`${title} records`}>
+        <div className="fm-toolbar">
+          <input className="fm-search" placeholder="Search records..." value={query} onChange={(e) => setQuery(e.target.value)} />
+        </div>
+        <div className="fm-table-wrap">
+          <table className="fm-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Reference</th>
+                <th>{recordType === "receivable" || recordType === "payable" ? "Due date" : "Period / Dept"}</th>
+                <th>Amount</th>
+                <th>{recordType === "budget" ? "Actual" : recordType === "payroll" ? "Headcount" : "Outstanding"}</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr><td className="fm-empty" colSpan={7}>Loading backend records...</td></tr>
+              ) : filtered.length ? (
+                filtered.map((row) => (
+                  <tr key={row.id}>
+                    <td>{row.name}</td>
+                    <td>{row.reference || "-"}</td>
+                    <td>{recordType === "receivable" || recordType === "payable" ? (row.due_date || "-") : `${row.period || "-"}${row.department ? ` - ${row.department}` : ""}`}</td>
+                    <td>{money(row.amount, "INR")}</td>
+                    <td>{recordType === "budget" ? (row.actual == null ? "-" : money(row.actual, "INR")) : recordType === "payroll" ? row.headcount : money(row.outstanding, "INR")}</td>
+                    <td>{row.status}</td>
+                    <td>
+                      <button className="fm-button fm-button-secondary" type="button" onClick={() => handleDelete(row.id)}>Delete</button>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr><td className="fm-empty" colSpan={7}>No records found. Add one above.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+    </>
+  );
+}
+
 /* ROUTE CONTENT */
 
 function Content({ path, user }) {
@@ -1485,10 +1884,10 @@ function Content({ path, user }) {
 
   if (path === "/financial-overview") return <Overview user={user} />;
   if (path === "/cash-forecast") return <Forecast user={user} />;
-  if (path === "/simulator") return <Simulator />;
+  if (path === "/simulator") return <Simulator user={user} />;
   if (path === "/ai-assistant") return <Assistant user={user} />;
-  if (path === "/reports") return <Reports />;
-  if (path === "/alerts") return <Alerts />;
+  if (path === "/reports") return <Reports user={user} />;
+  if (path === "/alerts") return <Alerts user={user} />;
   if (path === "/subscription") return <Subscription />;
   if (path === "/onboarding") return <Onboarding user={user} />;
   if (path === "/audit-logs") return <AuditLogs />;
@@ -1500,7 +1899,7 @@ function Content({ path, user }) {
   }
 
   if (["/receivables", "/payables", "/payroll", "/budgets"].includes(path)) {
-    return <BackendUnavailable title={route[1]} desc={route[2]} reason="The current Django backend does not yet expose the corresponding receivables, payables, payroll or budget records API. These sections will show live records when those backend modules are implemented." />;
+    return <FinanceOpsRegister path={path} title={route[1]} desc={route[2]} user={user} />;
   }
 
   return <BackendUnavailable title={route[1]} desc={route[2]} />;

@@ -30,6 +30,7 @@ from django.conf.urls.static import static
 
 # Define the main application URL patterns.
 urlpatterns = [
+    path("api/finance/", include("finance_ops.urls")),
 
     # Django Admin dashboard.
     path('admin/', admin.site.urls),
