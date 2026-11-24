@@ -6,13 +6,13 @@ from .models import (
     OrganizationFinancialSettings,
     FinancialAccount,
     OpeningBalance,
-    TransactionCategory
-
+    TransactionCategory,
 )
 
-#----------------------------------------------------#
+
+# ----------------------------------------------------
 # Organization Admin
-# Manages organization details in Django Admin.
+# Manages organization details and approval status.
 
 @admin.register(Organization)
 class OrganizationAdmin(admin.ModelAdmin):
@@ -25,15 +25,29 @@ class OrganizationAdmin(admin.ModelAdmin):
         'country',
         'approval_status',
         'created_at',
+        'approved_at',
     )
 
     list_filter = (
         'approval_status',
+        'business_type',
+        'industry',
         'country',
         'created_at',
     )
 
-    search_fields = ('name', 'industry')
+    search_fields = (
+        'name',
+        'industry',
+        'country',
+    )
+
+    # Allows Super Admin to update status from the list.
+    list_editable = ('approval_status',)
+
+    ordering = ('-created_at',)
+
+    list_per_page = 20
 
     readonly_fields = (
         'created_at',
@@ -41,9 +55,10 @@ class OrganizationAdmin(admin.ModelAdmin):
         'approved_at',
     )
 
-#----------------------------------------------------#
+
+# ----------------------------------------------------
 # Branch Admin
-# Manages branch details in Django Admin.
+# Manages organization branch details.
 
 @admin.register(Branch)
 class BranchAdmin(admin.ModelAdmin):
@@ -58,7 +73,11 @@ class BranchAdmin(admin.ModelAdmin):
         'is_active',
     )
 
-    list_filter = ('country', 'state', 'is_active')
+    list_filter = (
+        'country',
+        'state',
+        'is_active',
+    )
 
     search_fields = (
         'branch_name',
@@ -66,7 +85,12 @@ class BranchAdmin(admin.ModelAdmin):
         'organization__name',
     )
 
-#----------------------------------------------------#
+    ordering = ('organization', 'branch_name')
+
+    list_per_page = 20
+
+
+# ----------------------------------------------------
 # Organization Financial Settings Admin
 # Manages financial configuration for each organization.
 
@@ -91,9 +115,14 @@ class OrganizationFinancialSettingsAdmin(admin.ModelAdmin):
         'report_format',
     )
 
-    search_fields = ('organization__name',)
+    search_fields = (
+        'organization__name',
+    )
 
-#----------------------------------------------------#
+    list_per_page = 20
+
+
+# ----------------------------------------------------
 # Financial Account Admin
 # Manages bank and cash accounts for each organization.
 
@@ -128,16 +157,16 @@ class FinancialAccountAdmin(admin.ModelAdmin):
         'updated_at',
     )
 
+    list_per_page = 20
 
-    #----------------------------------------------------#
 
+# ----------------------------------------------------
 # Opening Balance Admin
 # Manages starting balances of financial accounts.
 
 @admin.register(OpeningBalance)
 class OpeningBalanceAdmin(admin.ModelAdmin):
 
-    # Fields displayed in the list page.
     list_display = (
         'id',
         'financial_account',
@@ -146,18 +175,21 @@ class OpeningBalanceAdmin(admin.ModelAdmin):
         'currency',
     )
 
-    # Filters for opening balances.
     list_filter = (
         'currency',
         'opening_date',
     )
 
-    # Search using financial account name.
     search_fields = (
         'financial_account__account_name',
     )
 
-#----------------------------------------------------#
+    ordering = ('-opening_date',)
+
+    list_per_page = 20
+
+
+# ----------------------------------------------------
 # Transaction Category Admin
 # Manages revenue and expense categories.
 
@@ -176,6 +208,7 @@ class TransactionCategoryAdmin(admin.ModelAdmin):
     list_filter = (
         'category_type',
         'is_active',
+        'created_at',
     )
 
     search_fields = (
@@ -187,3 +220,7 @@ class TransactionCategoryAdmin(admin.ModelAdmin):
         'created_at',
         'updated_at',
     )
+
+    ordering = ('-created_at',)
+
+    list_per_page = 20

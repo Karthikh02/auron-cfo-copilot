@@ -1,13 +1,18 @@
 
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+
 import {
   loginUser,
   verifyLoginOTP,
   resendLoginOTP
 } from "./AuthService";
 
+import "../landing/LandingPage";
+
 function Login() {
+  const [menu, setMenu] = useState(false);
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
@@ -17,17 +22,21 @@ function Login() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
   const [resendTimer, setResendTimer] = useState(0);
-  const [success, setSuccess] = useState("");
+
+  const [showSubscriptionPopup, setShowSubscriptionPopup] =
+    useState(false);
 
   const navigate = useNavigate();
 
-  // Step 1: Verify email and password
+  // LOGIN
   const handleSubmit = async (event) => {
     event.preventDefault();
 
     setError("");
+    setSuccess("");
     setLoading(true);
 
     try {
@@ -38,7 +47,6 @@ function Login() {
         setOtpStep(true);
         setOtp("");
         setResendTimer(60);
-        setSuccess("");
       } else {
         setError("OTP challenge was not received. Please try again.");
       }
@@ -51,11 +59,12 @@ function Login() {
     }
   };
 
-  // Step 2: Verify email OTP
+  // VERIFY OTP
   const handleVerifyOTP = async (event) => {
     event.preventDefault();
 
     setError("");
+    setSuccess("");
 
     if (otp.length !== 6) {
       setError("Please enter a valid six-digit OTP.");
@@ -67,7 +76,6 @@ function Login() {
     try {
       const data = await verifyLoginOTP(challengeId, otp);
 
-      // Navigate only after successful OTP verification
       navigate("/dashboard", {
         replace: true,
         state: { user: data },
@@ -81,52 +89,163 @@ function Login() {
     }
   };
 
-  // Return to login screen
+  // BACK TO LOGIN
   const handleBackToLogin = () => {
     setOtpStep(false);
     setOtp("");
     setChallengeId("");
     setError("");
-    setResendTimer(0);
     setSuccess("");
+    setResendTimer(0);
   };
 
+  // CONTINUE TO SUBSCRIPTION
+  const handleContinueSubscription = () => {
+    setShowSubscriptionPopup(false);
+    navigate("/#pricing");
+  };
+
+  // OTP TIMER
   useEffect(() => {
-  if (resendTimer <= 0) return;
+    if (resendTimer <= 0) return;
 
-  const timer = setTimeout(() => {
-    setResendTimer((prev) => prev - 1);
-  }, 1000);
+    const timer = setTimeout(() => {
+      setResendTimer((prev) => prev - 1);
+    }, 1000);
 
-  return () => clearTimeout(timer);
-}, [resendTimer]);
+    return () => clearTimeout(timer);
+  }, [resendTimer]);
 
-// Step 3: Resend Login OTP
-const handleResendOTP = async () => {
-  setError("");
-  setSuccess("");
-  setLoading(true);
+  // RESEND OTP
+  const handleResendOTP = async () => {
+    setError("");
+    setSuccess("");
+    setLoading(true);
 
-  try {
-    const data = await resendLoginOTP(challengeId);
+    try {
+      const data = await resendLoginOTP(challengeId);
 
-    setSuccess(data.message || "New OTP sent successfully.");
-    setOtp("");
-    setResendTimer(60);
+      setSuccess(data.message || "New OTP sent successfully.");
+      setOtp("");
+      setResendTimer(60);
+    } catch (err) {
+      setError(err.message || "Unable to resend OTP.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
-  } catch (err) {
-    setError(err.message || "Unable to resend OTP.");
-  } finally {
-    setLoading(false);
-  }
-};
   return (
     <div className="auth-page">
 
-      {/* LEFT BRANDING SECTION */}
+      {/* =================================
+          AURON NAVBAR
+      ================================= */}
+
+      <header className="lp-header auth-navbar">
+
+        <Link
+          className="lp-brand"
+          to="/"
+          onClick={() => setMenu(false)}
+        >
+          <span className="lp-brand-symbol">
+
+            <svg
+              className="lp-logo-mark"
+              viewBox="0 0 48 48"
+              role="img"
+              aria-label="Auron logo"
+            >
+              <path
+                d="M7 34.5 18.5 12h7L37 34.5h-7.2l-2.1-4.4H18l-2.2 4.4H7Z"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3.4"
+                strokeLinejoin="round"
+              />
+
+              <path
+                d="M18.8 24.7h9.4M24 12v-5"
+                fill="none"
+                stroke="#55d6c2"
+                strokeWidth="3.4"
+                strokeLinecap="round"
+              />
+
+              <circle
+                cx="24"
+                cy="7"
+                r="2.5"
+                fill="#55d6c2"
+              />
+            </svg>
+
+          </span>
+
+          <span>
+            <b>AURON</b>
+            <small>CFO COPILOT</small>
+          </span>
+
+        </Link>
+
+        <button
+          className="lp-menu-toggle"
+          type="button"
+          onClick={() => setMenu(!menu)}
+          aria-label="Toggle navigation"
+          aria-expanded={menu}
+        >
+          {menu ? "✕" : "☰"}
+        </button>
+
+        <nav className={menu ? "lp-nav open" : "lp-nav"}>
+
+          <Link to="/#features" onClick={() => setMenu(false)}>
+            Features
+          </Link>
+
+          <Link to="/#how-it-works" onClick={() => setMenu(false)}>
+            How it works
+          </Link>
+
+          <Link to="/#pricing" onClick={() => setMenu(false)}>
+            Pricing
+          </Link>
+
+          <Link to="/#faq" onClick={() => setMenu(false)}>
+            FAQ
+          </Link>
+
+          <Link
+            className="lp-get-started"
+            to="/#pricing"
+            onClick={() => setMenu(false)}
+          >
+            Get Started <span>→</span>
+          </Link>
+
+          <Link
+            className="lp-login"
+            to="/login"
+            onClick={() => setMenu(false)}
+          >
+            Login <span>↗</span>
+          </Link>
+
+        </nav>
+
+      </header>
+
+      {/* =================================
+          LEFT BRANDING SECTION
+      ================================= */}
 
       <div className="auth-brand-section">
+
         <div className="auth-brand-content">
+
           <div className="auth-brand-logo">A</div>
 
           <h1>Auron</h1>
@@ -140,23 +259,28 @@ const handleResendOTP = async () => {
           <div className="auth-brand-divider"></div>
 
           <span>Financial Management Workspace</span>
+
         </div>
 
         <div className="auth-brand-footer">
           © 2026 Auron CFO Copilot
         </div>
+
       </div>
 
-      {/* RIGHT LOGIN / OTP SECTION */}
+      {/* =================================
+          RIGHT LOGIN / OTP SECTION
+      ================================= */}
 
       <div className="auth-form-section">
+
         <div className="auth-card">
 
           <span className="page-kicker">
             {otpStep ? "EMAIL VERIFICATION" : "ACCOUNT ACCESS"}
           </span>
 
-          {/* Error Message */}
+          {/* ERROR MESSAGE */}
 
           {error && (
             <div className="alert alert-error" role="alert">
@@ -164,9 +288,15 @@ const handleResendOTP = async () => {
             </div>
           )}
 
-          {!otpStep ? (
+          {/* SUCCESS MESSAGE */}
 
-            /* LOGIN FORM */
+          {success && (
+            <div className="alert alert-success" role="status">
+              {success}
+            </div>
+          )}
+
+          {!otpStep ? (
 
             <>
               <h2>Welcome back</h2>
@@ -178,6 +308,7 @@ const handleResendOTP = async () => {
               <form onSubmit={handleSubmit}>
 
                 <div className="auth-field">
+
                   <label htmlFor="login-email">
                     Email Address
                   </label>
@@ -191,9 +322,11 @@ const handleResendOTP = async () => {
                     onChange={(event) => setEmail(event.target.value)}
                     required
                   />
+
                 </div>
 
                 <div className="auth-field">
+
                   <label htmlFor="login-password">
                     Password
                   </label>
@@ -207,6 +340,7 @@ const handleResendOTP = async () => {
                     onChange={(event) => setPassword(event.target.value)}
                     required
                   />
+
                 </div>
 
                 <button
@@ -219,22 +353,25 @@ const handleResendOTP = async () => {
 
               </form>
 
+              {/* CREATE ACCOUNT */}
+
               <div className="auth-footer">
-                <span>Don't have an account?</span>
+
+                <span>New to Auron CFO Copilot?</span>
 
                 <button
                   type="button"
                   className="auth-register-btn"
-                  onClick={() => navigate("/register")}
+                  onClick={() => setShowSubscriptionPopup(true)}
                 >
                   Create Account
                 </button>
+
               </div>
+
             </>
 
           ) : (
-
-            /* OTP VERIFICATION FORM */
 
             <>
               <h2>Verify Your Email</h2>
@@ -250,6 +387,7 @@ const handleResendOTP = async () => {
               <form onSubmit={handleVerifyOTP}>
 
                 <div className="auth-field">
+
                   <label htmlFor="login-otp">
                     Enter Verification OTP
                   </label>
@@ -267,6 +405,7 @@ const handleResendOTP = async () => {
                     }
                     required
                   />
+
                 </div>
 
                 <button
@@ -285,27 +424,91 @@ const handleResendOTP = async () => {
                 >
                   Back to Login
                 </button>
+
                 <button
-  type="button"
-  className="auth-register-btn"
-  onClick={handleResendOTP}
-  disabled={loading || resendTimer > 0}
->
-  {resendTimer > 0
-    ? `Resend OTP in ${resendTimer}s`
-    : "Resend OTP"}
-</button>
+                  type="button"
+                  className="auth-register-btn"
+                  onClick={handleResendOTP}
+                  disabled={loading || resendTimer > 0}
+                >
+                  {resendTimer > 0
+                    ? `Resend OTP in ${resendTimer}s`
+                    : "Resend OTP"}
+                </button>
+
               </form>
+
             </>
+
           )}
 
         </div>
+
       </div>
-      {success && (
-  <div className="alert alert-success" role="status">
-    {success}
-  </div>
-)}
+
+      {/* =================================
+          SUBSCRIPTION POPUP
+      ================================= */}
+
+      {showSubscriptionPopup && (
+
+        <div
+          className="subscription-popup-overlay"
+          onClick={() => setShowSubscriptionPopup(false)}
+        >
+
+          <div
+            className="subscription-popup"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="subscription-popup-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+
+            <button
+              type="button"
+              className="subscription-popup-close"
+              onClick={() => setShowSubscriptionPopup(false)}
+              aria-label="Close popup"
+            >
+              ×
+            </button>
+
+            <div className="subscription-popup-logo">
+              A
+            </div>
+
+            <h2>Auron CFO Copilot</h2>
+
+            <h3 id="subscription-popup-title">
+              Ready to manage your business finances smarter?
+            </h3>
+
+            <p>
+              To create your account, please choose a subscription plan first.
+            </p>
+
+            <button
+              type="button"
+              className="auth-submit-btn"
+              onClick={handleContinueSubscription}
+            >
+              Continue to Subscription
+            </button>
+
+            <button
+              type="button"
+              className="subscription-popup-cancel"
+              onClick={() => setShowSubscriptionPopup(false)}
+            >
+              Maybe Later
+            </button>
+
+          </div>
+
+        </div>
+
+      )}
 
     </div>
   );

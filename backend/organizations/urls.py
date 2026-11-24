@@ -23,7 +23,6 @@ from organizations.views import (
     OrganizationLogoUploadView,
 )
 
-
 urlpatterns = [
 
     # Organization Registration
@@ -89,6 +88,13 @@ urlpatterns = [
         name="opening-balance-detail"
     ),
 
+  # Organization Logo Upload
+path(
+    "upload-logo/",
+    OrganizationLogoUploadView.as_view(),
+    name="organization-logo-upload"
+),
+
     path("bank-accounts/", 
         BankAccountListCreateView.as_view(), 
         name="bank-account-list-create"
@@ -132,13 +138,6 @@ urlpatterns = [
         BranchDetailView.as_view(),
         name="branch-detail"
     ),
-
-    # Organization Logo Upload
-path(
-    "logo/",
-    OrganizationLogoUploadView.as_view(),
-    name="organization-logo-upload"
-),
 
 ]
 if settings.DEBUG:

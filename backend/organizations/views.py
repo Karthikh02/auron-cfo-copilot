@@ -40,6 +40,7 @@ from organizations.serializers import (
     DepartmentSerializer,
     BranchSerializer,
     OrganizationFinancialSettingsSerializer,
+    OrganizationLogoUploadSerializer,
 )
 
 # Import account models.

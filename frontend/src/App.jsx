@@ -13,7 +13,7 @@ import { apiRequest } from "./features/auth/AuthService";
 
 // Authentication pages
 import Login from "./features/auth/Login";
-import Register from "./features/auth/Register";
+import LandingPage from "./features/landing/LandingPage";
 import AcceptInvitation from "./features/auth/AcceptInvitation";
 
 // Dashboard pages
@@ -31,6 +31,7 @@ import InviteEmployees from "./features/dashboard/InviteEmployees";
 import Employees from "./features/dashboard/Employees";
 import FinancialImports from "./features/dashboard/FinancialImports";
 import FinanceModule from "./features/dashboard/FinanceModule";
+import SuperAdminDashboard from "./features/dashboard/SuperAdminDashboard.jsx";
 
 // Authentication protection
 function RequireAuth({ children }) {
@@ -77,7 +78,7 @@ function RequireAuth({ children }) {
   }
 
   if (error || !user) {
-    return <Navigate to="/" replace />;
+    return <Navigate to="/login" replace />;
   }
 
   if (!location.state?.user) {
@@ -138,15 +139,8 @@ function App() {
       <Routes>
 
         {/* Public routes */}
-        <Route
-          path="/"
-          element={<Login />}
-        />
-
-        <Route
-          path="/register"
-          element={<Register />}
-        />
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/login" element={<Login />} />
 
         {/* Employee Invitation Acceptance */}
         <Route
@@ -183,6 +177,10 @@ function App() {
             </RequireAuth>
           }
         />
+        <Route
+  path="/admin"
+  element={<SuperAdminDashboard/>}
+/>
 
         {/* Transactions */}
         <Route
