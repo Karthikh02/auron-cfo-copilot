@@ -81,7 +81,7 @@ export default function AIQuotaBox({ orgId, quota, upgradeRequired, quotaError, 
     }
   };
 
-  const showUpgrade = upgradeRequired || (quota && quota.plan !== "pro" && quota.questions_used >= quota.question_limit);
+  const showUpgrade = quota?.plan !== "pro";
 
   return (
     <div className="fm-result">

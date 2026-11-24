@@ -697,30 +697,52 @@ function Simulator({ user }) {
       });
       setResult(data);
     } catch (err) {
-      setError(err?.message || "Unable to run simulation.");
+      setError(err?.message || "Could not run simulation.");
     } finally {
       setLoading(false);
     }
   };
 
+  useEffect(() => {
+    if (organizationId && !result) runSimulation();
+  }, [organizationId]);
+
   return (
     <>
-      <Head title="What-if Simulator" desc="Explore possible outcomes when revenue or expenses change." />
-      <Panel title="Scenario simulation">
-        <form className="fm-form" onSubmit={runSimulation}>
-          <label>Revenue change (%)</label>
-          <input type="number" step="any" value={revPct} onChange={(e) => setRevPct(e.target.value)} />
-          <label>Expense change (%)</label>
-          <input type="number" step="any" value={expPct} onChange={(e) => setExpPct(e.target.value)} />
-          <button type="submit" className="fm-button" disabled={loading}>{loading ? "Simulating..." : "Run simulation"}</button>
+      <Head title="What-if Simulator" desc="Compare current-month baseline vs projected revenue and expense changes." />
+      {error && <p className="fm-warning">{error}</p>}
+      <Panel title="Scenario assumptions">
+        <form onSubmit={runSimulation} className="fm-form-grid">
+          <label>
+            Revenue change (%)
+            <input className="fm-search" type="number" step="0.1" min="-500" max="500" value={revPct} onChange={(e) => setRevPct(e.target.value)} />
+          </label>
+          <label>
+            Expense change (%)
+            <input className="fm-search" type="number" step="0.1" min="-500" max="500" value={expPct} onChange={(e) => setExpPct(e.target.value)} />
+          </label>
+          <button className="fm-button" type="submit" disabled={loading}>
+            {loading ? "Calculating..." : "Run scenario"}
+          </button>
         </form>
-        {error && <p className="fm-error">{error}</p>}
-        {result && <pre className="fm-code">{JSON.stringify(result, null, 2)}</pre>}
       </Panel>
+      {result && (
+        <>
+          <div className="fm-kpi-grid">
+            <Stat label="Baseline net income" value={money(result.baseline?.net_income, "INR")} note={`Rev ${money(result.baseline?.revenue, "INR")} - Exp ${money(result.baseline?.expenses, "INR")}`} />
+            <Stat label="Scenario net income" value={money(result.scenario?.net_income, "INR")} note={`Rev ${money(result.scenario?.revenue, "INR")} - Exp ${money(result.scenario?.expenses, "INR")}`} />
+            <Stat
+              label="Net impact"
+              value={money(Number(result.scenario?.net_income || 0) - Number(result.baseline?.net_income || 0), "INR")}
+              note={`${result.assumptions?.revenue_change_pct ?? 0}% rev / ${result.assumptions?.expense_change_pct ?? 0}% exp`}
+            />
+          </div>
+          {result.note && <p className="fm-muted">{result.note}</p>}
+        </>
+      )}
     </>
   );
 }
-
 function Reports({ user }) {
   const { organizationId } = useFinanceSnapshot(user);
   const reportTypes = [
@@ -871,82 +893,7 @@ function Alerts({ user }) {
   );
 }
 
-function Subscription() {
-  const [plan, setPlan] = useState("Growth");
-
-  return (
-    <>
-      <Head
-        title="Subscription & Billing"
-        desc="Review plan options and the usage dimensions that the product must enforce."
-      />
-
-      <DemoNote />
-
-      <Panel title="Plan comparison">
-        <div className="fm-plan-grid">
-          {[
-            ["Starter", "₹1,499 / month"],
-            ["Growth", "₹3,999 / month"],
-            ["Business", "₹9,999 / month"],
-            ["Enterprise", "Custom pricing"],
-          ].map(([name, price]) => (
-            <button
-              key={name}
-              className={plan === name ? "fm-plan active" : "fm-plan"}
-              onClick={() => setPlan(name)}
-            >
-              <b>{name}</b>
-              <strong>{price}</strong>
-              <span>
-                {plan === name ? "Selected for preview" : "Select plan"}
-              </span>
-            </button>
-          ))}
-        </div>
-
-        <p className="fm-muted">
-          Selected plan preview: {plan}. No payment, renewal or plan change is
-          performed from this screen.
-        </p>
-      </Panel>
-
-      <Panel title="Usage and entitlement dimensions">
-        <div className="fm-kpi-grid">
-          {[
-            ["Active users", "API required"],
-            ["Monthly imports", "API required"],
-            ["AI usage", "API required"],
-            ["Storage", "API required"],
-          ].map((item) => (
-            <Stat
-              key={item[0]}
-              label={item[0]}
-              value="—"
-              note={item[1]}
-            />
-          ))}
-        </div>
-
-        <ul className="fm-checks">
-          <li>Maximum users and organisation seats</li>
-          <li>Monthly import volume and storage</li>
-          <li>Forecast and advanced scenario access</li>
-          <li>Report export limits and AI usage</li>
-          <li>Renewal, expiry and retention policy</li>
-        </ul>
-
-        <p className="fm-warning">
-          Subscription entitlements must be enforced server-side. Frontend
-          selection is not billing or security enforcement.
-        </p>
-      </Panel>
-    </>
-  );
-}
-
-/* ORGANISATION ONBOARDING */
-
+function Subscription({ user }) { const { organizationId } = useFinanceSnapshot(user); const activeOrgId = organizationId || "1"; const { quota, refreshQuota } = useQuota(activeOrgId); const [plan, setPlan] = useState("Growth"); const [paying, setPaying] = useState(false); const [statusMsg, setStatusMsg] = useState(""); const planAmounts = { Starter: 149900, Growth: 399900, Business: 999900 }; const startRazorpay = async () => { if (paying) return; if (!planAmounts[plan]) { setStatusMsg("Enterprise uses custom pricing."); return; } if (!window.Razorpay) { setStatusMsg("Razorpay checkout script failed to load."); return; } setPaying(true); setStatusMsg(""); try { const order = await apiRequest("/ai/billing/create-order/", { method: "POST", headers: { "Content-Type": "application/json", "X-Organisation-ID": String(activeOrgId) }, body: JSON.stringify({ plan: plan.toLowerCase(), amount: planAmounts[plan] }) }); const rzp = new window.Razorpay({ key: order.key_id, amount: order.amount, currency: order.currency || "INR", name: "Auron CFO Copilot", description: `${plan} Plan (30 Days)`, order_id: order.order_id, theme: { color: "#f43f5e" }, handler: async function (response) { const verified = await apiRequest("/ai/billing/verify-payment/", { method: "POST", headers: { "Content-Type": "application/json", "X-Organisation-ID": String(activeOrgId) }, body: JSON.stringify({ razorpay_order_id: response.razorpay_order_id, razorpay_payment_id: response.razorpay_payment_id, razorpay_signature: response.razorpay_signature, plan: plan.toLowerCase() }) }); if (verified?.status === "success") { setStatusMsg(`${plan} plan activated!`); if (refreshQuota) await refreshQuota(); } } }); rzp.open(); } catch (err) { setStatusMsg(err?.message || "Unable to open Razorpay checkout."); } finally { setPaying(false); } }; return (<><Head title="Subscription & Billing" desc="Select a plan and complete checkout with Razorpay." /><Panel title="Plan comparison"><div className="fm-plan-grid">{[["Starter", "Rs. 1,499 / month"], ["Growth", "Rs. 3,999 / month"], ["Business", "Rs. 9,999 / month"], ["Enterprise", "Custom pricing"]].map(([name, price]) => (<button key={name} type="button" className={plan === name ? "fm-plan active" : "fm-plan"} onClick={() => setPlan(name)}><b>{name}</b><strong>{price}</strong><span>{plan === name ? "Selected" : "Select plan"}</span></button>))}</div><div className="fm-toolbar"><button type="button" className="fm-button" disabled={paying} onClick={startRazorpay}>{paying ? "Opening Razorpay..." : `Pay with Razorpay (${plan})`}</button>{quota && <span className="fm-muted">AI plan: <b>{quota.plan}</b> ({quota.questions_used} / {quota.question_limit})</span>}</div>{statusMsg && <p className="fm-muted">{statusMsg}</p>}</Panel></>); }
 function Onboarding({ user }) {
   const [progress, setProgress] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -1819,7 +1766,7 @@ function Content({ path, user }) {
   if (path === "/ai-assistant") return <Assistant user={user} />;
   if (path === "/reports") return <Reports user={user} />;
   if (path === "/alerts") return <Alerts user={user} />;
-  if (path === "/subscription") return <Subscription />;
+  if (path === "/subscription") return <Subscription user={user} />;
   if (path === "/onboarding") return <Onboarding user={user} />;
   if (path === "/audit-logs") return <AuditLogs />;
   if (path === "/financial-health") return <Health user={user} />;
