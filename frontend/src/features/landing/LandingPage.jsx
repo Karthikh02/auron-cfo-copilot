@@ -120,6 +120,8 @@ function AuronLogo() {
   );
 }
 
+const openLandingRazorpay = async (e, closeFn) => { if (e && e.preventDefault) e.preventDefault(); if (closeFn) closeFn(); if (!window.Razorpay) { alert("Razorpay checkout failed to load."); return; } try { const order = await apiRequest("/ai/billing/create-order/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: "pro" }) }); const rzp = new window.Razorpay({ key: order.key_id, amount: order.amount, currency: order.currency || "INR", name: "Auron CFO Copilot", description: "Pro Plan (30 Days)", order_id: order.order_id, theme: { color: "#f43f5e" }, handler: async function (resp) { await apiRequest("/ai/billing/verify-payment/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(resp) }); alert("Payment verified! Plan active."); } }); rzp.open(); } catch (err) { alert(err?.message || "Unable to start Razorpay checkout."); } };
+
 export default function LandingPage() {
   const [menu, setMenu] = useState(false);
   const [faq, setFaq] = useState(0);
@@ -175,7 +177,7 @@ export default function LandingPage() {
           <a href="#pricing" onClick={close}>Pricing</a>
           <a href="#faq" onClick={close}>FAQ</a>
 
-          <a className="lp-get-started" href="#pricing" onClick={close}>
+          <a className="lp-get-started" href="#pricing" onClick={(e) => openLandingRazorpay(e, close)}>
             Get Started <span>→</span>
           </a>
 
