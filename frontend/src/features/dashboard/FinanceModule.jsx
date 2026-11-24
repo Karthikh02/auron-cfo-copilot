@@ -1,3 +1,4 @@
+import AIQuotaBox, { useQuota } from "./AIQuotaBox";
 import { useEffect, useMemo, useState } from "react";
 import { apiRequest } from "../auth/AuthService";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -696,117 +697,30 @@ function Simulator({ user }) {
       });
       setResult(data);
     } catch (err) {
-      setError(err?.message || "Could not run simulation.");
+      setError(err?.message || "Unable to run simulation.");
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    if (organizationId && !result) runSimulation();
-  }, [organizationId]);
-
   return (
     <>
-      <Head title="What-if Simulator" desc="Compare current-month baseline vs projected revenue and expense changes." />
-      {error && <p className="fm-warning">{error}</p>}
-      <Panel title="Scenario assumptions">
-        <form onSubmit={runSimulation} className="fm-form-grid">
-          <label>
-            Revenue change (%)
-            <input className="fm-search" type="number" step="0.1" min="-500" max="500" value={revPct} onChange={(e) => setRevPct(e.target.value)} />
-          </label>
-          <label>
-            Expense change (%)
-            <input className="fm-search" type="number" step="0.1" min="-500" max="500" value={expPct} onChange={(e) => setExpPct(e.target.value)} />
-          </label>
-          <button className="fm-button" type="submit" disabled={loading}>
-            {loading ? "Calculating..." : "Run scenario"}
-          </button>
+      <Head title="What-if Simulator" desc="Explore possible outcomes when revenue or expenses change." />
+      <Panel title="Scenario simulation">
+        <form className="fm-form" onSubmit={runSimulation}>
+          <label>Revenue change (%)</label>
+          <input type="number" step="any" value={revPct} onChange={(e) => setRevPct(e.target.value)} />
+          <label>Expense change (%)</label>
+          <input type="number" step="any" value={expPct} onChange={(e) => setExpPct(e.target.value)} />
+          <button type="submit" className="fm-button" disabled={loading}>{loading ? "Simulating..." : "Run simulation"}</button>
         </form>
+        {error && <p className="fm-error">{error}</p>}
+        {result && <pre className="fm-code">{JSON.stringify(result, null, 2)}</pre>}
       </Panel>
-      {result && (
-        <>
-          <div className="fm-kpi-grid">
-            <Stat label="Baseline net income" value={money(result.baseline?.net_income, "INR")} note={`Rev ${money(result.baseline?.revenue, "INR")} - Exp ${money(result.baseline?.expenses, "INR")}`} />
-            <Stat label="Scenario net income" value={money(result.scenario?.net_income, "INR")} note={`Rev ${money(result.scenario?.revenue, "INR")} - Exp ${money(result.scenario?.expenses, "INR")}`} />
-            <Stat
-              label="Net impact"
-              value={money(Number(result.scenario?.net_income || 0) - Number(result.baseline?.net_income || 0), "INR")}
-              note={`${result.assumptions?.revenue_change_pct ?? 0}% rev / ${result.assumptions?.expense_change_pct ?? 0}% exp`}
-            />
-          </div>
-          {result.note && <p className="fm-muted">{result.note}</p>}
-        </>
-      )}
     </>
   );
 }
 
-function Assistant({ user }) {
-  const [q, setQ] = useState("");
-  const [history, setHistory] = useState([]);
-  const [conversationId, setConversationId] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [orgIdState, setOrgIdState] = useState(null);
-  const pickOrg = (u) => { const o = u?.organizations?.[0] ?? u?.organisations?.[0] ?? u?.memberships?.[0]; const v = o?.organization_id ?? o?.organisation_id ?? o?.organization?.id ?? o?.id ?? u?.organization_id ?? u?.organisation_id ?? u?.organization?.id; return v ? String(v) : null; };
-  const resolveOrgId = async () => { const a = pickOrg(user); if (a) return a; if (orgIdState) return orgIdState; try { const pr = await apiRequest("/accounts/profile/"); const b = pickOrg(pr?.user ?? pr) ?? (pr?.organizations?.[0]?.id ? String(pr.organizations[0].id) : null); if (b) { setOrgIdState(b); return b; } } catch { return "1"; } return "1"; };
-  const extractReply = (data) => {
-    if (!data) return "No response received from AI CFO Assistant.";
-    if (Array.isArray(data.messages)) {
-      const m = data.messages.filter((x) => x.sender === "assistant");
-      const last = m[m.length - 1];
-      if (last?.content) return last.content;
-    }
-    return data.answer || data.content || data.reply || "Response received.";
-  };
-  const extractSources = (data) => {
-    if (Array.isArray(data?.messages)) {
-      const m = data.messages.filter((x) => x.sender === "assistant");
-      const last = m[m.length - 1];
-      if (Array.isArray(last?.source_references)) return last.source_references;
-    }
-    return Array.isArray(data?.source_references) ? data.source_references : [];
-  };
-  const send = async (presetQuestion) => {
-    const orgId = await resolveOrgId();
-    const promptText = (typeof presetQuestion === "string" ? presetQuestion : q).trim();
-    if (!promptText || loading) return;
-    setLoading(true);
-    if (typeof presetQuestion !== "string") setQ("");
-    try {
-      const data = await apiRequest("/ai/ask/", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Organisation-ID": orgId },
-        body: JSON.stringify({ question: promptText, ...(conversationId ? { conversation_id: conversationId } : {}) }),
-      });
-      if (data?.id) setConversationId(data.id);
-      setHistory((cur) => [...cur, { q: promptText, answer: extractReply(data), sources: extractSources(data) }]);
-    } catch (err) {
-      setHistory((cur) => [...cur, { q: promptText, answer: err?.message || "Unable to reach AI CFO Assistant endpoint.", sources: [] }]);
-    } finally {
-      setLoading(false);
-    }
-  };
-  return (
-    <>
-      <Head title="AI CFO Assistant" desc="Ask financial questions with answers grounded in authorised company data." />
-      <Panel title="Financial decision support">
-        <div className="fm-chat-intro"><div className="fm-chat-icon">AI</div><div><b>Auron CFO Copilot</b><p>Live forecast, payroll affordability, and cash scenario answers</p></div></div>
-        <div className="fm-prompts">{
-          ["What is our current cash position?", "What is the opening cash position?", "How much is required for December payroll?", "What other payments are expected?", "How much customer collection is expected?", "What will the projected closing balance be?", "What happens if customer collections are delayed?", "What happens if collections are only 50% of expected?", "What happens if payroll increases by 10%?", "What is the lowest projected cash balance?", "Which dates require management attention?"].map((item) => (<button key={item} type="button" disabled={loading} onClick={() => { setQ(item); send(item); }}>{item}</button>))
-        }</div>
-        <div className="fm-chat-history">{
-          history.map((item, index) => (<div className="fm-message" key={index}><b>You</b><p>{item.q}</p><b>Auron CFO Copilot</b><p style={{ whiteSpace: "pre-line" }}>{item.answer}</p>{item.sources?.length > 0 && (<small>Sources: {item.sources.map((s) => s.reference_label || s.source_type).join(", ")}</small>)}</div>))
-        }</div>
-        <div className="fm-chat-input">
-          <input value={q} disabled={loading} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send()} placeholder="Ask a financial question..." />
-          <button type="button" className="fm-button" disabled={loading} onClick={() => send()}>{loading ? "Asking..." : "Send"}</button>
-        </div>
-      </Panel>
-    </>
-  );
-}
 function Reports({ user }) {
   const { organizationId } = useFinanceSnapshot(user);
   const reportTypes = [
@@ -1878,6 +1792,23 @@ function FinanceOpsRegister({ path, title, desc, user }) {
 }
 
 /* ROUTE CONTENT */
+
+function Assistant({ user }) {
+  const [q, setQ] = useState("");
+  const [history, setHistory] = useState([]);
+  const [conversationId, setConversationId] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [lastQuestion, setLastQuestion] = useState("");
+  const [orgIdState, setOrgIdState] = useState(null);
+  const pickOrg = (u) => { const o = u?.organizations?.[0] ?? u?.organisations?.[0] ?? u?.memberships?.[0]; const v = o?.organization_id ?? o?.organisation_id ?? o?.organization?.id ?? o?.id ?? u?.organization_id ?? u?.organisation_id ?? u?.organization?.id; return v ? String(v) : null; };
+  const activeOrgId = pickOrg(user) || orgIdState;
+  const { quota, upgradeRequired, setUpgradeRequired, quotaError, setQuotaError, refreshQuota } = useQuota(activeOrgId);
+  const resolveOrgId = async () => { const a = pickOrg(user); if (a) return a; if (orgIdState) return orgIdState; try { const pr = await apiRequest("/accounts/profile/"); const b = pickOrg(pr?.user ?? pr) ?? (pr?.organizations?.[0]?.id ? String(pr.organizations[0].id) : null); if (b) { setOrgIdState(b); return b; } } catch { return "1"; } return "1"; };
+  const extractReply = (data) => { if (!data) return "No response received from AI CFO Assistant."; if (Array.isArray(data.messages)) { const m = data.messages.filter((x) => x.sender === "assistant"); const last = m[m.length - 1]; if (last?.content) return last.content; } return data.answer || data.content || data.reply || "Response received."; };
+  const extractSources = (data) => { if (Array.isArray(data?.messages)) { const m = data.messages.filter((x) => x.sender === "assistant"); const last = m[m.length - 1]; if (Array.isArray(last?.source_references)) return last.source_references; } return Array.isArray(data?.source_references) ? data.source_references : []; };
+  const send = async (presetQuestion) => { const orgId = await resolveOrgId(); const promptText = (typeof presetQuestion === "string" ? presetQuestion : q).trim(); if (!promptText || loading) return; setLoading(true); if (typeof presetQuestion !== "string") setQ(""); try { const data = await apiRequest("/ai/ask/", { method: "POST", headers: { "Content-Type": "application/json", "X-Organisation-ID": orgId }, body: JSON.stringify({ question: promptText, ...(conversationId ? { conversation_id: conversationId } : {}) }) }); if (data?.id) setConversationId(data.id); setUpgradeRequired(false); setQuotaError(""); await refreshQuota(); setHistory((cur) => [...cur, { q: promptText, answer: extractReply(data), sources: extractSources(data) }]); } catch (err) { let parsed = null; try { if (typeof err?.message === "string" && err.message.trim().startsWith("{")) parsed = JSON.parse(err.message); } catch {} const payload = err?.data || parsed; if (err?.status === 402 || payload?.upgrade_required || /Free limit of \d+ questions reached/i.test(err?.message || "")) { setLastQuestion(promptText); setUpgradeRequired(true); setQuotaError(payload?.error || "Free limit of 10 questions reached. Upgrade to Pro."); } else { setHistory((cur) => [...cur, { q: promptText, answer: err?.message || "Unable to reach AI CFO Assistant endpoint.", sources: [] }]); } } finally { setLoading(false); } };
+  return (<><Head title="AI CFO Assistant" desc="Ask financial questions with answers grounded in authorised company data." /><Panel title="Financial decision support"><AIQuotaBox orgId={activeOrgId} quota={quota} upgradeRequired={upgradeRequired} quotaError={quotaError} onUpgraded={refreshQuota} onRetry={() => lastQuestion ? send(lastQuestion) : null} /><div className="fm-chat-intro"><div className="fm-chat-icon">AI</div><div><b>Auron CFO Copilot</b><p>Live forecast, payroll affordability, and cash scenario answers</p></div></div><div className="fm-prompts">{["What is our current cash position?", "What is the opening cash position?", "How much is required for December payroll?", "What other payments are expected?", "How much customer collection is expected?", "What will the projected closing balance be?", "What happens if customer collections are delayed?", "What happens if collections are only 50% of expected?", "What happens if payroll increases by 10%?", "What is the lowest projected cash balance?", "Which dates require management attention?"].map((item) => (<button key={item} type="button" disabled={loading} onClick={() => { setQ(item); send(item); }}>{item}</button>))}</div><div className="fm-chat-history">{history.map((item, index) => (<div className="fm-message" key={index}><b>You</b><p>{item.q}</p><b>Auron CFO Copilot</b><p style={{ whiteSpace: "pre-line" }}>{item.answer}</p>{item.sources?.length > 0 && (<small>Sources: {item.sources.map((s) => s.reference_label || s.source_type).join(", ")}</small>)}</div>))}</div><div className="fm-chat-input"><input value={q} disabled={loading} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send()} placeholder="Ask a financial question..." /><button type="button" className="fm-button" disabled={loading} onClick={() => send()}>{loading ? "Asking..." : "Send"}</button></div></Panel></>);
+}
 
 function Content({ path, user }) {
   const route = routes.find((item) => item[0] === path) || routes[0];

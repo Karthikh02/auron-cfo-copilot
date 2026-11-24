@@ -121,3 +121,47 @@ class AISourceReference(models.Model):
 
     def __str__(self):
         return self.reference_label
+
+
+class AIQuota(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='ai_quotas'
+    )
+    organisation = models.ForeignKey(
+        'organizations.Organization',
+        on_delete=models.CASCADE,
+        related_name='ai_quotas'
+    )
+    plan = models.CharField(max_length=20, default='free')
+    questions_used = models.PositiveIntegerField(default=0)
+    question_limit = models.PositiveIntegerField(default=10)
+    subscription_expiry = models.DateTimeField(null=True, blank=True)
+    razorpay_payment_id = models.CharField(max_length=120, null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('user', 'organisation')
+
+
+class AIQuota(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='ai_quotas'
+    )
+    organisation = models.ForeignKey(
+        'organizations.Organization',
+        on_delete=models.CASCADE,
+        related_name='ai_quotas'
+    )
+    plan = models.CharField(max_length=20, default='free')
+    questions_used = models.PositiveIntegerField(default=0)
+    question_limit = models.PositiveIntegerField(default=10)
+    subscription_expiry = models.DateTimeField(null=True, blank=True)
+    razorpay_payment_id = models.CharField(max_length=120, null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('user', 'organisation')

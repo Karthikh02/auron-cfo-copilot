@@ -1,4 +1,3 @@
-
 from rest_framework import views, status, permissions
 from rest_framework.response import Response
 from django.shortcuts import get_object_or_404
@@ -9,6 +8,7 @@ from organizations.models import Organization
 from .models import AIConversation
 from .serializers import AIQuerySerializer, AIConversationSerializer
 from .services import AICFOAssistantService
+from .billing import get_or_create_quota, can_ask_question, record_question_usage
 
 
 class AIQueryAPIView(views.APIView):
@@ -20,7 +20,6 @@ class AIQueryAPIView(views.APIView):
         serializer = AIQuerySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        # Get organisation ID from request header.
         org_id = request.headers.get("X-Organisation-ID")
 
         if not org_id:
@@ -29,14 +28,12 @@ class AIQueryAPIView(views.APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Get only an approved organisation.
         organisation = get_object_or_404(
             Organization,
             id=org_id,
             approval_status="approved"
         )
 
-        # Verify active organisation membership.
         membership_exists = OrganisationMembership.objects.filter(
             user=request.user,
             organization=organisation,
@@ -49,7 +46,20 @@ class AIQueryAPIView(views.APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        # Retrieve the requested conversation, if supplied.
+        quota = get_or_create_quota(request.user, organisation)
+
+        if not can_ask_question(quota):
+            return Response(
+                {
+                    "upgrade_required": True,
+                    "error": "Free limit of 5 questions reached. Upgrade to Pro for unlimited questions.",
+                    "plan": quota.plan,
+                    "questions_used": quota.questions_used,
+                    "question_limit": quota.question_limit,
+                },
+                status=status.HTTP_402_PAYMENT_REQUIRED
+            )
+
         conversation_id = serializer.validated_data.get(
             "conversation_id"
         )
@@ -75,6 +85,8 @@ class AIQueryAPIView(views.APIView):
                 conversation=conversation
             )
 
+            record_question_usage(quota)
+
             response_serializer = AIConversationSerializer(
                 updated_conversation
             )
@@ -97,7 +109,6 @@ class AIConversationListView(views.APIView):
 
     def get(self, request):
 
-        # Get organisation ID from request header.
         org_id = request.headers.get("X-Organisation-ID")
 
         if not org_id:
@@ -112,7 +123,6 @@ class AIConversationListView(views.APIView):
             approval_status="approved"
         )
 
-        # Verify active organisation membership.
         membership_exists = OrganisationMembership.objects.filter(
             user=request.user,
             organization=organisation,
@@ -125,7 +135,6 @@ class AIConversationListView(views.APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        # Return only this user's conversations.
         conversations = AIConversation.objects.filter(
             organisation=organisation,
             user=request.user
