@@ -108,3 +108,85 @@ class FinanceReport(OrgFinanceView):
         writer=csv.writer(response); writer.writerow(['Type','Name','Reference','Date','Due date','Period','Department','Amount','Paid amount','Outstanding','Status'])
         for r in qs.iterator(): writer.writerow([r.record_type,r.name,r.reference,r.document_date,r.due_date,r.period,r.department,r.amount,r.paid_amount,r.outstanding,r.status])
         return response
+
+from collections import defaultdict
+from decimal import ROUND_HALF_UP
+
+
+class FinanceIntelligence(OrgFinanceView):
+    def _q2(self, val):
+        return Decimal(str(val or '0.00')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+    def get(self, request):
+        org = self.get_org(request)
+        qs = list(FinanceRecord.objects.filter(organization=org).order_by('id'))
+
+        by_cat = defaultdict(list)
+        for r in qs:
+            amt = self._q2(r.amount)
+            if r.record_type != 'receivable' and amt > Decimal('0.00'):
+                by_cat[str(r.category or 'Uncategorised').strip()].append(amt)
+
+        anomalies = []
+        seen = defaultdict(int)
+        for r in qs:
+            if r.record_type == 'receivable':
+                continue
+            amt = self._q2(r.amount)
+            cat = str(r.category or 'Uncategorised').strip()
+            ref = str(r.reference or '').strip().lower()
+            dt_s = str(r.document_date or '')
+            vals = by_cat.get(cat, [])
+            avg = (sum(vals, Decimal('0.00')) / Decimal(len(vals))).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP) if vals else Decimal('0.00')
+            reasons = []
+            if avg > Decimal('0.00') and amt >= (avg * Decimal('1.50')):
+                reasons.append(f'Amount {amt} is >= 1.50x category average {avg}')
+            key = (cat.lower(), amt, ref or dt_s)
+            seen[key] += 1
+            if seen[key] > 1:
+                reasons.append('Potential duplicate entry matching category, amount, and reference/date')
+            if reasons:
+                anomalies.append({'id': r.id, 'reference': r.reference, 'category': cat, 'amount': str(amt), 'category_average': str(avg), 'review_status': 'needs_review', 'reasons': reasons})
+
+        total_out = Decimal('0.00')
+        cust_map = defaultdict(lambda: {'outstanding': Decimal('0.00'), 'invoice_count': 0})
+        for r in qs:
+            if r.record_type == 'receivable':
+                out = max(Decimal('0.00'), self._q2(r.amount) - self._q2(r.paid_amount))
+                total_out += out
+                c = cust_map[str(r.name or 'Unknown Customer').strip()]
+                c['outstanding'] += out
+                c['invoice_count'] += 1
+
+        customers = []
+        for cust, d in sorted(cust_map.items(), key=lambda x: x[1]['outstanding'], reverse=True):
+            share = ((d['outstanding'] / total_out) * Decimal('100')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP) if total_out > Decimal('0.00') else Decimal('0.00')
+            customers.append({'customer': cust, 'outstanding': str(self._q2(d['outstanding'])), 'concentration_pct': str(share), 'invoice_count': d['invoice_count']})
+        top2 = sum((self._q2(c['concentration_pct']) for c in customers[:2]), Decimal('0.00')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+        dept_map = defaultdict(lambda: {'revenue': Decimal('0.00'), 'cost': Decimal('0.00')})
+        for r in qs:
+            dept = str(r.department or 'General').strip()
+            amt = self._q2(r.amount)
+            if r.record_type == 'receivable':
+                dept_map[dept]['revenue'] += amt
+            else:
+                dept_map[dept]['cost'] += amt
+
+        departments = []
+        for dept, v in sorted(dept_map.items()):
+            net = (v['revenue'] - v['cost']).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+            margin = str(((net / v['revenue']) * Decimal('100')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)) if v['revenue'] > Decimal('0.00') else None
+            departments.append({'department': dept, 'revenue': str(self._q2(v['revenue'])), 'cost': str(self._q2(v['cost'])), 'net_contribution': str(net), 'margin_pct': margin})
+
+        return Response({
+            'organization_id': org.id,
+            'anomalies': anomalies,
+            'receivables_behaviour': {
+                'total_outstanding': str(self._q2(total_out)),
+                'top_two_concentration_pct': str(top2),
+                'high_concentration_risk': top2 >= Decimal('60.00'),
+                'customers': customers,
+            },
+            'department_contribution': departments,
+        })
