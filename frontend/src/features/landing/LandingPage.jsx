@@ -120,7 +120,7 @@ function AuronLogo() {
   );
 }
 
-const openLandingRazorpay = async (e, closeFn) => { if (e && e.preventDefault) e.preventDefault(); if (closeFn) closeFn(); if (!window.Razorpay) { alert("Razorpay checkout failed to load."); return; } try { const order = await apiRequest("/ai/billing/create-order/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: "pro" }) }); const rzp = new window.Razorpay({ key: order.key_id, amount: order.amount, currency: order.currency || "INR", name: "Auron CFO Copilot", description: "Pro Plan (30 Days)", order_id: order.order_id, theme: { color: "#f43f5e" }, handler: async function (resp) { await apiRequest("/ai/billing/verify-payment/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(resp) }); alert("Payment verified! Plan active."); } }); rzp.open(); } catch (err) { alert(err?.message || "Unable to start Razorpay checkout."); } };
+const openLandingRazorpay = async (e, closeFn, planName = "growth") => { if (e && e.preventDefault) e.preventDefault(); if (closeFn) closeFn(); const orgId = localStorage.getItem("X-Organisation-ID") || localStorage.getItem("org_id") || localStorage.getItem("organisation_id") || ""; if (!window.Razorpay) { alert("Razorpay checkout failed to load."); return; } try { const hdrs = { "Content-Type": "application/json" }; if (orgId) hdrs["X-Organisation-ID"] = String(orgId); const order = await apiRequest("/api/ai/billing/create-order/", { method: "POST", headers: hdrs, body: JSON.stringify({ plan: planName }) }); const rzp = new window.Razorpay({ key: order.key_id, amount: order.amount, currency: order.currency || "INR", name: "Auron CFO Copilot", description: planName.toUpperCase() + " Plan (30 Days)", order_id: order.order_id, theme: { color: "#f43f5e" }, handler: async function (resp) { await apiRequest("/api/ai/billing/verify-payment/", { method: "POST", headers: hdrs, body: JSON.stringify(resp) }); alert("Payment verified! Plan active."); } }); rzp.open(); } catch (err) { const msg = err?.message || "Unable to start Razorpay checkout."; if (msg.toLowerCase().includes("auth") || msg.toLowerCase().includes("organisation") || msg.includes("401")) { alert("Please sign in first to start checkout."); window.location.href = "/login"; return; } alert(msg); } };
 
 export default function LandingPage() {
   const [menu, setMenu] = useState(false);
@@ -720,16 +720,7 @@ export default function LandingPage() {
                   ))}
                 </ul>
 
-                <a
-                  href={contact}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={p.featured ? "lp-button primary" : "lp-button outline"}
-                >
-                  {p.name === "Enterprise"
-                    ? "Contact Sales ↗"
-                    : "Get Started →"}
-                </a>
+                {p.name === "Enterprise" ? (<a href={contact} target="_blank" rel="noreferrer" className="lp-button outline">Contact Sales ↗</a>) : (<a href="#pricing" onClick={(e) => openLandingRazorpay(e, null, p.name.toLowerCase())} className={p.featured ? "lp-button primary" : "lp-button outline"}>Get Started →</a>)}
 
               </article>
             ))}
