@@ -1,3 +1,4 @@
+import { apiRequest } from "../auth/AuthService";
 
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -120,7 +121,7 @@ function AuronLogo() {
   );
 }
 
-const openLandingRazorpay = async (e, closeFn, planName = "growth") => { if (e && e.preventDefault) e.preventDefault(); if (closeFn) closeFn(); const orgId = localStorage.getItem("X-Organisation-ID") || localStorage.getItem("org_id") || localStorage.getItem("organisation_id") || ""; if (!window.Razorpay) { alert("Razorpay checkout failed to load."); return; } try { const hdrs = { "Content-Type": "application/json" }; if (orgId) hdrs["X-Organisation-ID"] = String(orgId); const order = await apiRequest("/api/ai/billing/create-order/", { method: "POST", headers: hdrs, body: JSON.stringify({ plan: planName }) }); const rzp = new window.Razorpay({ key: order.key_id, amount: order.amount, currency: order.currency || "INR", name: "Auron CFO Copilot", description: planName.toUpperCase() + " Plan (30 Days)", order_id: order.order_id, theme: { color: "#f43f5e" }, handler: async function (resp) { await apiRequest("/api/ai/billing/verify-payment/", { method: "POST", headers: hdrs, body: JSON.stringify(resp) }); alert("Payment verified! Plan active."); } }); rzp.open(); } catch (err) { const msg = err?.message || "Unable to start Razorpay checkout."; if (msg.toLowerCase().includes("auth") || msg.toLowerCase().includes("organisation") || msg.includes("401")) { alert("Please sign in first to start checkout."); window.location.href = "/login"; return; } alert(msg); } };
+const openLandingRazorpay = async (e, closeFn, planName = "growth") => { if (e && e.preventDefault) e.preventDefault(); if (closeFn) closeFn(); if (!window.Razorpay) { alert("Razorpay checkout failed to load."); return; } const orgId = localStorage.getItem("X-Organisation-ID") || localStorage.getItem("org_id") || localStorage.getItem("organisation_id") || ""; try { const hdrs = { "Content-Type": "application/json" }; if (orgId) hdrs["X-Organisation-ID"] = String(orgId); const order = await apiRequest("/ai/billing/create-order/", { method: "POST", headers: hdrs, body: JSON.stringify({ plan: planName }) }); const rzp = new window.Razorpay({ key: order.key_id, amount: order.amount, currency: order.currency || "INR", name: "Auron CFO Copilot", description: planName.toUpperCase() + " Plan (30 Days)", order_id: order.order_id, theme: { color: "#f43f5e" }, handler: async function (resp) { await apiRequest("/ai/billing/verify-payment/", { method: "POST", headers: hdrs, body: JSON.stringify({ ...resp, plan: planName }) }); alert("Payment verified! Plan active."); } }); rzp.open(); } catch (err) { alert(err?.message || "Unable to start Razorpay checkout."); } };
 
 export default function LandingPage() {
   const [menu, setMenu] = useState(false);
@@ -212,7 +213,7 @@ export default function LandingPage() {
             </p>
 
             <div className="lp-actions">
-              <a className="lp-button primary" href="#pricing">
+              <a className="lp-button primary" href="#pricing" onClick={(e) => openLandingRazorpay(e, null, "growth")}>
                 Get Started <span>→</span>
               </a>
 
@@ -838,7 +839,7 @@ export default function LandingPage() {
 
           <div className="lp-actions">
 
-            <a className="lp-button primary" href="#pricing">
+            <a className="lp-button primary" href="#pricing" onClick={(e) => openLandingRazorpay(e, null, "growth")}>
               Get Started →
             </a>
 

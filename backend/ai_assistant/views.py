@@ -52,7 +52,7 @@ class AIQueryAPIView(views.APIView):
             return Response(
                 {
                     "upgrade_required": True,
-                    "error": "Free limit of 5 questions reached. Upgrade to Pro for unlimited questions.",
+                    "error": "Free limit of 10 questions reached. Upgrade to Pro for unlimited questions.",
                     "plan": quota.plan,
                     "questions_used": quota.questions_used,
                     "question_limit": quota.question_limit,
