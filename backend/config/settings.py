@@ -271,3 +271,8 @@ CSRF_TRUSTED_ORIGINS = [
     ).split(",")
     if u.strip()
 ]
+
+
+# Razorpay Configuration
+RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "")
+RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")

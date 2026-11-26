@@ -1,24 +1,23 @@
-import logging
 
-# Import Django transaction tools.
+import logging
+import os
+from uuid import UUID
+
 from django.db import transaction
 from django.utils import timezone
 from django.core.mail import send_mail
 
-# Import Django REST Framework tools.
 from rest_framework import generics, permissions, status, serializers
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-# Other imports...
+from accounts.models import OrganisationMembership
 from accounts.permissions import IsPlatformSuperAdmin
 
+from ai_assistant.models import SubscriptionPurchase
+from ai_assistant.billing import get_or_create_quota, activate_paid_plan
 
-# Logger configuration
-logger = logging.getLogger(__name__)
-
-# Import organization models.
 from organizations.models import (
     Organization,
     Branch,
@@ -26,10 +25,9 @@ from organizations.models import (
     FinancialAccount,
     OpeningBalance,
     Department,
-    OrganizationFinancialSettings
+    OrganizationFinancialSettings,
 )
 
-# Import organization serializers.
 from organizations.serializers import (
     OrganizationRegistrationSerializer,
     PendingOrganizationSerializer,
@@ -41,13 +39,11 @@ from organizations.serializers import (
     BranchSerializer,
     OrganizationFinancialSettingsSerializer,
     OrganizationLogoUploadSerializer,
+    OrganizationUpdateSerializer,
 )
 
-# Import account models.
-from accounts.models import OrganisationMembership
 
-# Import Super Admin permission.
-from accounts.permissions import IsPlatformSuperAdmin
+logger = logging.getLogger(__name__)
 
 
 # --------------------------------------------------
@@ -61,11 +57,93 @@ class OrganizationRegistrationView(generics.CreateAPIView):
 
     def create(self, request, *args, **kwargs):
 
-        serializer = self.get_serializer(data=request.data)
+        token = request.data.get("token")
+
+        if not token:
+            return Response(
+                {"error": "A valid payment registration token is required."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        registration_data = request.data.copy()
+        registration_data.pop("token", None)
+
+        serializer = self.get_serializer(data=registration_data)
         serializer.is_valid(raise_exception=True)
 
-        # Create owner, organization and membership.
-        organization = serializer.save()
+        with transaction.atomic():
+
+            try:
+                registration_token = UUID(str(token))
+            except (ValueError, TypeError, AttributeError):
+                return Response(
+                    {"error": "Invalid registration link."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            try:
+                purchase = SubscriptionPurchase.objects.select_for_update().get(
+                    registration_token=registration_token
+                )
+            except SubscriptionPurchase.DoesNotExist:
+                return Response(
+                    {"error": "Invalid registration link."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            if purchase.payment_status != "paid":
+                return Response(
+                    {"error": "Payment has not been verified."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            if (
+                not purchase.registration_token_expires_at
+                or purchase.registration_token_expires_at <= timezone.now()
+            ):
+                return Response(
+                    {"error": "Registration link has expired."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            if purchase.registration_completed:
+                return Response(
+                    {"error": "This registration link has already been used."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            registration_email = serializer.validated_data["owner_email"]
+
+            if (
+                registration_email.strip().lower()
+                != purchase.customer_email.strip().lower()
+            ):
+                return Response(
+                    {
+                        "error": (
+                            "Please register using the email address "
+                            "used for payment."
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            # Create owner, organization and membership.
+            organization = serializer.save()
+
+            # Link the purchase with the registered organization.
+            purchase.organisation = organization
+            purchase.registration_completed = True
+            purchase.payment_status = "registered"
+
+            purchase.save(
+                update_fields=[
+                    "organisation",
+                    "registration_completed",
+                    "payment_status",
+                    "updated_at",
+                ]
+            )
 
         return Response(
             {
@@ -114,43 +192,33 @@ class OrganizationApprovalView(APIView):
 
     def post(self, request, organization_id):
 
-        # Validate the approval or rejection request.
-        serializer = OrganizationApprovalSerializer(
-            data=request.data
-        )
+        serializer = OrganizationApprovalSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         action = serializer.validated_data["action"]
 
-        # Process the decision inside a database transaction.
         with transaction.atomic():
 
-            # Lock the organization row.
+            # Lock organization to prevent duplicate processing.
             try:
                 organization = Organization.objects.select_for_update().get(
                     id=organization_id
                 )
-
             except Organization.DoesNotExist:
                 return Response(
                     {"error": "Organization not found."},
                     status=status.HTTP_404_NOT_FOUND
                 )
 
-            # Only pending organizations can be processed.
             if organization.approval_status != "pending":
                 return Response(
                     {
-                        "error": (
-                            "This organization has already been "
-                            "processed."
-                        ),
+                        "error": "This organization has already been processed.",
                         "approval_status": organization.approval_status,
                     },
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
-            # Approve the organization.
             if action == "approve":
 
                 organization.approval_status = "approved"
@@ -158,25 +226,109 @@ class OrganizationApprovalView(APIView):
                 organization.approved_at = timezone.now()
                 organization.rejection_reason = ""
 
-            # Reject the organization.
             else:
 
                 organization.approval_status = "rejected"
                 organization.approved_by = None
                 organization.approved_at = None
-
                 organization.rejection_reason = (
                     serializer.validated_data["rejection_reason"]
                 )
 
             organization.save()
 
+            if action == "approve":
+
+                # Find the registered purchase connected to this organization.
+                purchase = SubscriptionPurchase.objects.select_for_update().filter(
+                    organisation=organization,
+                    payment_status="registered"
+                ).order_by("-created_at").first()
+
+                owner = organization.primary_administrator
+
+                # Activate the paid subscription after approval.
+                if purchase:
+
+                    if not owner:
+                        raise ValueError(
+                            "Organization owner not found. "
+                            "Subscription cannot be activated."
+                        )
+
+                    quota = get_or_create_quota(owner, organization)
+
+                    activate_paid_plan(
+                        quota,
+                        purchase.plan,
+                        purchase.razorpay_payment_id
+                    )
+
+                    purchase.payment_status = "activated"
+
+                    purchase.save(
+                        update_fields=[
+                            "payment_status",
+                            "updated_at",
+                        ]
+                    )
+
+                # Send approval email only after successful database commit.
+                if owner and owner.email:
+
+                    def send_approval_email():
+
+                        try:
+                            owner_name = (
+                                owner.get_full_name() or owner.username
+                            )
+
+                            subject = (
+                                "Your Organization Registration Has Been Approved"
+                            )
+
+                            message = f"""
+Hello {owner_name},
+
+Good news!
+
+Your organization, {organization.name}, has been approved
+by the Alpha Auron Super Admin.
+
+You can now log in to the Auron CFO Copilot application
+using your registered email address and password.
+
+Thank you for choosing Auron CFO Copilot.
+
+Best regards,
+Alpha Auron Team
+"""
+
+                            send_mail(
+                                subject,
+                                message,
+                                None,
+                                [owner.email],
+                                fail_silently=False,
+                            )
+
+                        except Exception:
+                            logger.exception(
+                                "Failed to send organization approval email."
+                            )
+
+                    transaction.on_commit(send_approval_email)
+
         return Response(
             {
                 "message": (
-                    "Organization approved successfully."
-                    if action == "approve"
-                    else "Organization rejected successfully."
+                    "Organization approved and subscription activated successfully."
+                    if action == "approve" and purchase
+                    else (
+                        "Organization approved successfully."
+                        if action == "approve"
+                        else "Organization rejected successfully."
+                    )
                 ),
                 "organization_id": organization.id,
                 "organization_name": organization.name,
@@ -208,13 +360,11 @@ class TransactionCategoryListCreateView(generics.ListCreateAPIView):
 
         organization = serializer.validated_data["organization"]
 
-        # Check organization approval.
         if organization.approval_status != "approved":
             raise PermissionDenied(
                 "This organization is not approved."
             )
 
-        # Check active organization membership.
         membership_exists = OrganisationMembership.objects.filter(
             user=self.request.user,
             organization=organization,
@@ -233,9 +383,7 @@ class TransactionCategoryListCreateView(generics.ListCreateAPIView):
 # 5. Transaction Category Retrieve and Update API
 # --------------------------------------------------
 
-class TransactionCategoryDetailView(
-    generics.RetrieveUpdateAPIView
-):
+class TransactionCategoryDetailView(generics.RetrieveUpdateAPIView):
 
     serializer_class = TransactionCategorySerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -252,7 +400,6 @@ class TransactionCategoryDetailView(
 
     def perform_update(self, serializer):
 
-        # A category cannot be moved to another organization.
         if (
             serializer.validated_data.get("organization")
             and serializer.validated_data["organization"].id
@@ -276,8 +423,6 @@ class CashAccountListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
 
-        # Show only cash accounts belonging to the
-        # authenticated user's approved organizations.
         return FinancialAccount.objects.filter(
             account_type="cash",
             organization__memberships__user=self.request.user,
@@ -289,19 +434,16 @@ class CashAccountListCreateView(generics.ListCreateAPIView):
 
         organization = serializer.validated_data["organization"]
 
-        # Only cash accounts can be created through this API.
         if serializer.validated_data["account_type"] != "cash":
             raise serializers.ValidationError({
                 "account_type": "Only cash accounts are allowed."
             })
 
-        # Check organization approval.
         if organization.approval_status != "approved":
             raise PermissionDenied(
                 "This organization is not approved."
             )
 
-        # Check active organization membership.
         membership_exists = OrganisationMembership.objects.filter(
             user=self.request.user,
             organization=organization,
@@ -329,8 +471,6 @@ class CashAccountDetailView(generics.RetrieveUpdateAPIView):
 
     def get_queryset(self):
 
-        # Users can access only their organization's
-        # approved cash accounts.
         return FinancialAccount.objects.filter(
             account_type="cash",
             organization__memberships__user=self.request.user,
@@ -342,7 +482,6 @@ class CashAccountDetailView(generics.RetrieveUpdateAPIView):
 
         account = self.get_object()
 
-        # An account cannot be moved to another organization.
         if (
             serializer.validated_data.get("organization")
             and serializer.validated_data["organization"].id
@@ -352,7 +491,6 @@ class CashAccountDetailView(generics.RetrieveUpdateAPIView):
                 "You cannot move an account to another organization."
             )
 
-        # Prevent changing a cash account into a bank account.
         if serializer.validated_data.get("account_type", "cash") != "cash":
             raise serializers.ValidationError({
                 "account_type": "This API supports cash accounts only."
@@ -383,19 +521,16 @@ class BankAccountListCreateView(generics.ListCreateAPIView):
 
         organization = serializer.validated_data["organization"]
 
-        # Only bank accounts can be created.
         if serializer.validated_data["account_type"] != "bank":
             raise serializers.ValidationError({
                 "account_type": "Only bank accounts are allowed."
             })
 
-        # Check organization approval.
         if organization.approval_status != "approved":
             raise PermissionDenied(
                 "This organization is not approved."
             )
 
-        # Check active membership.
         membership_exists = OrganisationMembership.objects.filter(
             user=self.request.user,
             organization=organization,
@@ -434,7 +569,6 @@ class BankAccountDetailView(generics.RetrieveUpdateAPIView):
 
         account = self.get_object()
 
-        # An account cannot be moved to another organization.
         if (
             serializer.validated_data.get("organization")
             and serializer.validated_data["organization"].id
@@ -444,7 +578,6 @@ class BankAccountDetailView(generics.RetrieveUpdateAPIView):
                 "You cannot move an account to another organization."
             )
 
-        # Prevent changing a bank account into a cash account.
         if serializer.validated_data.get("account_type", "bank") != "bank":
             raise serializers.ValidationError({
                 "account_type": "This API supports bank accounts only."
@@ -464,8 +597,6 @@ class OpeningBalanceListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
 
-        # Show opening balances belonging to the
-        # authenticated user's approved organizations.
         return OpeningBalance.objects.filter(
             financial_account__organization__memberships__user=self.request.user,
             financial_account__organization__memberships__status="active",
@@ -477,13 +608,11 @@ class OpeningBalanceListCreateView(generics.ListCreateAPIView):
         financial_account = serializer.validated_data["financial_account"]
         organization = financial_account.organization
 
-        # Check organization approval.
         if organization.approval_status != "approved":
             raise PermissionDenied(
                 "This organization is not approved."
             )
 
-        # Check active organization membership.
         membership_exists = OrganisationMembership.objects.filter(
             user=self.request.user,
             organization=organization,
@@ -495,7 +624,6 @@ class OpeningBalanceListCreateView(generics.ListCreateAPIView):
                 "You do not have access to this organization."
             )
 
-        # Do not create opening balances for inactive accounts.
         if not financial_account.is_active:
             raise serializers.ValidationError({
                 "financial_account": "This financial account is inactive."
@@ -517,8 +645,6 @@ class OpeningBalanceDetailView(generics.RetrieveUpdateAPIView):
 
     def get_queryset(self):
 
-        # Users can access only opening balances
-        # belonging to their approved organizations.
         return OpeningBalance.objects.filter(
             financial_account__organization__memberships__user=self.request.user,
             financial_account__organization__memberships__status="active",
@@ -529,7 +655,6 @@ class OpeningBalanceDetailView(generics.RetrieveUpdateAPIView):
 
         opening_balance = self.get_object()
 
-        # An opening balance cannot be moved to another account.
         if (
             serializer.validated_data.get("financial_account")
             and serializer.validated_data["financial_account"].id
@@ -540,7 +665,6 @@ class OpeningBalanceDetailView(generics.RetrieveUpdateAPIView):
             )
 
         serializer.save()
-
 
 
 # --------------------------------------------------
@@ -583,7 +707,9 @@ class DepartmentListCreateView(generics.ListCreateAPIView):
         serializer.save()
 
 
-
+# --------------------------------------------------
+# 13. Department Retrieve and Update API
+# --------------------------------------------------
 
 class DepartmentDetailView(generics.RetrieveUpdateAPIView):
 
@@ -613,8 +739,9 @@ class DepartmentDetailView(generics.RetrieveUpdateAPIView):
 
         serializer.save()
 
+
 # --------------------------------------------------
-# 13. Organization Financial Settings API
+# 14. Organization Financial Settings API
 # --------------------------------------------------
 
 class OrganizationFinancialSettingsView(APIView):
@@ -627,9 +754,7 @@ class OrganizationFinancialSettingsView(APIView):
             user=self.request.user,
             status="active",
             organization__approval_status="approved"
-        ).select_related(
-            "organization"
-        ).first()
+        ).select_related("organization").first()
 
         if not membership:
             raise PermissionDenied(
@@ -638,7 +763,6 @@ class OrganizationFinancialSettingsView(APIView):
 
         return membership.organization
 
-    # GET - Retrieve financial settings.
     def get(self, request):
 
         organization = self.get_organization()
@@ -653,13 +777,10 @@ class OrganizationFinancialSettingsView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        serializer = OrganizationFinancialSettingsSerializer(
-            settings_obj
-        )
+        serializer = OrganizationFinancialSettingsSerializer(settings_obj)
 
         return Response(serializer.data, status=status.HTTP_200_OK)
 
-    # POST - Create financial settings.
     def post(self, request):
 
         organization = self.get_organization()
@@ -678,18 +799,13 @@ class OrganizationFinancialSettingsView(APIView):
 
         serializer.is_valid(raise_exception=True)
 
-        settings_obj = serializer.save(
-            organization=organization
-        )
+        settings_obj = serializer.save(organization=organization)
 
         return Response(
-            OrganizationFinancialSettingsSerializer(
-                settings_obj
-            ).data,
+            OrganizationFinancialSettingsSerializer(settings_obj).data,
             status=status.HTTP_201_CREATED
         )
 
-    # PATCH - Update financial settings.
     def patch(self, request):
 
         organization = self.get_organization()
@@ -718,9 +834,9 @@ class OrganizationFinancialSettingsView(APIView):
             status=status.HTTP_200_OK
         )
 
-    
+
 # --------------------------------------------------
-# 14. Branch List and Create API
+# 15. Branch List and Create API
 # --------------------------------------------------
 
 class BranchListCreateView(generics.ListCreateAPIView):
@@ -760,7 +876,7 @@ class BranchListCreateView(generics.ListCreateAPIView):
 
 
 # --------------------------------------------------
-# 15. Branch Retrieve and Update API
+# 16. Branch Retrieve and Update API
 # --------------------------------------------------
 
 class BranchDetailView(generics.RetrieveUpdateAPIView):
@@ -793,136 +909,7 @@ class BranchDetailView(generics.RetrieveUpdateAPIView):
 
 
 # --------------------------------------------------
-# 3. Organization Approval / Rejection API
-# --------------------------------------------------
-
-class OrganizationApprovalView(APIView):
-
-    permission_classes = [
-        permissions.IsAuthenticated,
-        IsPlatformSuperAdmin,
-    ]
-
-    def post(self, request, organization_id):
-
-        # Validate approval or rejection request.
-        serializer = OrganizationApprovalSerializer(
-            data=request.data
-        )
-        serializer.is_valid(raise_exception=True)
-
-        action = serializer.validated_data["action"]
-
-        with transaction.atomic():
-
-            # Lock organization row.
-            try:
-                organization = Organization.objects.select_for_update().get(
-                    id=organization_id
-                )
-
-            except Organization.DoesNotExist:
-                return Response(
-                    {"error": "Organization not found."},
-                    status=status.HTTP_404_NOT_FOUND
-                )
-
-            # Only pending organizations can be processed.
-            if organization.approval_status != "pending":
-                return Response(
-                    {
-                        "error": "This organization has already been processed.",
-                        "approval_status": organization.approval_status,
-                    },
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-
-            # Approve organization.
-            if action == "approve":
-
-                organization.approval_status = "approved"
-                organization.approved_by = request.user
-                organization.approved_at = timezone.now()
-                organization.rejection_reason = ""
-
-            # Reject organization.
-            else:
-
-                organization.approval_status = "rejected"
-                organization.approved_by = None
-                organization.approved_at = None
-
-                organization.rejection_reason = (
-                    serializer.validated_data["rejection_reason"]
-                )
-
-            organization.save()
-
-            # Send approval email after database commit.
-            if action == "approve":
-
-                owner = organization.primary_administrator
-
-                if owner and owner.email:
-
-                    def send_approval_email():
-
-                        try:
-                            owner_name = owner.get_full_name() or owner.username
-
-                            subject = (
-                                "Your Organization Registration Has Been Approved"
-                            )
-
-                            message = f"""
-Hello {owner_name},
-
-Good news!
-
-Your organization, {organization.name}, has been approved
-by the Alpha Auron Super Admin.
-
-You can now log in to the Auron CFO Copilot application
-using your registered email address and password.
-
-Thank you for choosing Auron CFO Copilot.
-
-Best regards,
-Alpha Auron Team
-"""
-
-                            send_mail(
-                                subject,
-                                message,
-                                None,
-                                [owner.email],
-                                fail_silently=False,
-                            )
-
-                        except Exception:
-                            logger.exception(
-                                "Failed to send organization approval email."
-                            )
-
-                    transaction.on_commit(send_approval_email)
-
-        return Response(
-            {
-                "message": (
-                    "Organization approved successfully."
-                    if action == "approve"
-                    else "Organization rejected successfully."
-                ),
-                "organization_id": organization.id,
-                "organization_name": organization.name,
-                "approval_status": organization.approval_status,
-                "rejection_reason": organization.rejection_reason,
-            },
-            status=status.HTTP_200_OK
-        )
-
-# --------------------------------------------------
-# 16. Organization Logo Upload API
+# 17. Organization Logo Upload Serializer
 # --------------------------------------------------
 
 class OrganizationLogoUploadSerializer(serializers.Serializer):
@@ -931,10 +918,8 @@ class OrganizationLogoUploadSerializer(serializers.Serializer):
 
     def validate_logo(self, value):
 
-        # Allow PNG and JPG/JPEG files only.
         allowed_extensions = [".png", ".jpg", ".jpeg"]
 
-        import os
         extension = os.path.splitext(value.name)[1].lower()
 
         if extension not in allowed_extensions:
@@ -942,7 +927,6 @@ class OrganizationLogoUploadSerializer(serializers.Serializer):
                 "Only PNG and JPG images are allowed."
             )
 
-        # Maximum file size: 5 MB.
         if value.size > 5 * 1024 * 1024:
             raise serializers.ValidationError(
                 "Image size must not exceed 5 MB."
@@ -951,13 +935,16 @@ class OrganizationLogoUploadSerializer(serializers.Serializer):
         return value
 
 
+# --------------------------------------------------
+# 18. Organization Logo Upload API
+# --------------------------------------------------
+
 class OrganizationLogoUploadView(APIView):
 
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
 
-        # Get organization ID from the query parameter.
         organization_id = request.query_params.get("organization_id")
 
         if not organization_id:
@@ -966,7 +953,6 @@ class OrganizationLogoUploadView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Verify active membership in an approved organization.
         membership = OrganisationMembership.objects.filter(
             user=request.user,
             organization_id=organization_id,
@@ -981,32 +967,53 @@ class OrganizationLogoUploadView(APIView):
 
         organization = membership.organization
 
-        # Validate the uploaded image.
-        serializer = OrganizationLogoUploadSerializer(
-            data=request.data
-        )
-
+        serializer = OrganizationLogoUploadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         uploaded_logo = serializer.validated_data["logo"]
 
-        # Save the image to the organization's logo field.
         organization.logo.save(
             uploaded_logo.name,
             uploaded_logo,
             save=True
         )
 
-        # Return the uploaded logo URL.
-        logo_url = request.build_absolute_uri(
-            organization.logo.url
-        )
+        logo_url = request.build_absolute_uri(organization.logo.url)
 
         return Response(
             {
                 "message": "Organization logo uploaded successfully.",
                 "organization_id": organization.id,
-                "logo": logo_url
+                "logo": logo_url,
             },
             status=status.HTTP_200_OK
         )
+
+
+
+# --------------------------------------------------
+# 19. Organization Owner Profile Update API
+# --------------------------------------------------
+
+class OrganizationProfileUpdateView(generics.RetrieveUpdateAPIView):
+
+    serializer_class = OrganizationUpdateSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    http_method_names = ["get", "put", "patch", "head", "options"]
+
+    def get_object(self):
+
+        membership = OrganisationMembership.objects.filter(
+            user=self.request.user,
+            status="active",
+            organization__approval_status="approved",
+            organization__primary_administrator=self.request.user
+        ).select_related("organization").first()
+
+        if not membership:
+            raise PermissionDenied(
+                "Only the approved organization owner can update organization details."
+            )
+
+        return membership.organization

@@ -1,0 +1,132 @@
+[1mdiff --git a/backend/ai_assistant/billing.py b/backend/ai_assistant/billing.py[m
+[1mindex 701a15d..4ded409 100644[m
+[1m--- a/backend/ai_assistant/billing.py[m
+[1m+++ b/backend/ai_assistant/billing.py[m
+[36m@@ -1,33 +1,116 @@[m
+[32m+[m
+ from datetime import timedelta[m
+[32m+[m
+ from django.utils import timezone[m
+[32m+[m
+ from .models import AIQuota[m
+ [m
+[32m+[m
+ FREE_QUESTION_LIMIT = 10[m
+ [m
+[32m+[m
+[32m+[m[32m# Monthly subscription plans.[m
+[32m+[m[32m# Amounts are stored in paise.[m
+[32m+[m[32mPAID_PLANS = {[m
+[32m+[m[32m    "starter": {[m
+[32m+[m[32m        "name": "Starter",[m
+[32m+[m[32m        "amount": 149900,[m
+[32m+[m[32m        "question_limit": 100,[m
+[32m+[m[32m        "days": 30,[m
+[32m+[m[32m    },[m
+[32m+[m[32m    "growth": {[m
+[32m+[m[32m        "name": "Growth",[m
+[32m+[m[32m        "amount": 399900,[m
+[32m+[m[32m        "question_limit": 500,[m
+[32m+[m[32m        "days": 30,[m
+[32m+[m[32m    },[m
+[32m+[m[32m    "business": {[m
+[32m+[m[32m        "name": "Business",[m
+[32m+[m[32m        "amount": 999900,[m
+[32m+[m[32m        "question_limit": 999999,[m
+[32m+[m[32m        "days": 30,[m
+[32m+[m[32m    },[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m
+[32m+[m[32m# Get or create organisation-specific AI quota.[m
+ def get_or_create_quota(user, organisation):[m
+[32m+[m
+     quota, _ = AIQuota.objects.get_or_create([m
+         user=user,[m
+         organisation=organisation,[m
+[31m-        defaults={'plan': 'free', 'questions_used': 0, 'question_limit': FREE_QUESTION_LIMIT},[m
+[32m+[m[32m        defaults={[m
+[32m+[m[32m            "plan": "free",[m
+[32m+[m[32m            "questions_used": 0,[m
+[32m+[m[32m            "question_limit": FREE_QUESTION_LIMIT,[m
+[32m+[m[32m        },[m
+     )[m
+[31m-    if quota.plan == 'pro' and quota.subscription_expiry and timezone.now() > quota.subscription_expiry:[m
+[31m-        quota.plan = 'free'[m
+[32m+[m
+[32m+[m[32m    # Check subscription expiry.[m
+[32m+[m[32m    if ([m
+[32m+[m[32m        quota.plan in PAID_PLANS or quota.plan == "pro"[m
+[32m+[m[32m    ) and quota.subscription_expiry and timezone.now() >= quota.subscription_expiry:[m
+[32m+[m
+[32m+[m[32m        quota.plan = "free"[m
+[32m+[m[32m        quota.questions_used = 0[m
+         quota.question_limit = FREE_QUESTION_LIMIT[m
+[31m-        quota.save(update_fields=['plan', 'question_limit'])[m
+[32m+[m[32m        quota.subscription_expiry = None[m
+[32m+[m
+[32m+[m[32m        quota.save([m
+[32m+[m[32m            update_fields=[[m
+[32m+[m[32m                "plan",[m
+[32m+[m[32m                "questions_used",[m
+[32m+[m[32m                "question_limit",[m
+[32m+[m[32m                "subscription_expiry",[m
+[32m+[m[32m            ][m
+[32m+[m[32m        )[m
+[32m+[m
+     return quota[m
+ [m
+[32m+[m
+[32m+[m[32m# Check whether the user can ask another AI question.[m
+ def can_ask_question(quota):[m
+[31m-    if quota.plan == 'pro':[m
+[32m+[m
+[32m+[m[32m    if quota.plan in ["pro", "business"]:[m
+         return True[m
+[32m+[m
+     return quota.questions_used < quota.question_limit[m
+ [m
+[32m+[m
+[32m+[m[32m# Record AI question usage.[m
+ def record_question_usage(quota):[m
+[32m+[m
+     quota.questions_used += 1[m
+[31m-    quota.save(update_fields=['questions_used'])[m
+ [m
+[31m-def activate_pro_plan(quota, payment_id, days=30):[m
+[31m-    quota.plan = 'pro'[m
+[31m-    quota.question_limit = 999999[m
+[31m-    quota.subscription_expiry = timezone.now() + timedelta(days=days)[m
+[32m+[m[32m    quota.save([m
+[32m+[m[32m        update_fields=["questions_used"][m
+[32m+[m[32m    )[m
+[32m+[m
+[32m+[m
+[32m+[m[32m# Activate the selected paid subscription.[m
+[32m+[m[32mdef activate_paid_plan(quota, plan, payment_id):[m
+[32m+[m
+[32m+[m[32m    if plan not in PAID_PLANS:[m
+[32m+[m[32m        raise ValueError("Invalid subscription plan.")[m
+[32m+[m
+[32m+[m[32m    plan_details = PAID_PLANS[plan][m
+[32m+[m
+[32m+[m[32m    quota.plan = plan[m
+[32m+[m[32m    quota.questions_used = 0[m
+[32m+[m[32m    quota.question_limit = plan_details["question_limit"][m
+[32m+[m
+[32m+[m[32m    quota.subscription_expiry = ([m
+[32m+[m[32m        timezone.now() + timedelta(days=plan_details["days"])[m
+[32m+[m[32m    )[m
+[32m+[m
+     quota.razorpay_payment_id = payment_id[m
+[31m-    quota.save(update_fields=['plan', 'question_limit', 'subscription_expiry', 'razorpay_payment_id'])[m
+[32m+[m
+[32m+[m[32m    quota.save([m
+[32m+[m[32m        update_fields=[[m
+[32m+[m[32m            "plan",[m
+[32m+[m[32m            "questions_used",[m
+[32m+[m[32m            "question_limit",[m
+[32m+[m[32m            "subscription_expiry",[m
+[32m+[m[32m            "razorpay_payment_id",[m
+[32m+[m[32m        ][m
+[32m+[m[32m    )[m

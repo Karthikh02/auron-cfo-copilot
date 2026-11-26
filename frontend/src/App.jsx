@@ -13,6 +13,7 @@ import { apiRequest } from "./features/auth/AuthService";
 
 // Authentication pages
 import Login from "./features/auth/Login";
+import Register from "./features/auth/Register";
 import LandingPage from "./features/landing/LandingPage";
 import AcceptInvitation from "./features/auth/AcceptInvitation";
 
@@ -32,6 +33,7 @@ import Employees from "./features/dashboard/Employees";
 import FinancialImports from "./features/dashboard/FinancialImports";
 import FinanceModule from "./features/dashboard/FinanceModule";
 import SuperAdminDashboard from "./features/dashboard/SuperAdminDashboard.jsx";
+
 
 // Authentication protection
 function RequireAuth({ children }) {
@@ -94,6 +96,7 @@ function RequireAuth({ children }) {
   return children;
 }
 
+
 // Permission protection
 function RequirePermission({ permission, children }) {
   const location = useLocation();
@@ -116,6 +119,7 @@ function RequirePermission({ permission, children }) {
   return children;
 }
 
+
 // Role-based dashboard selection
 function DashboardByRole() {
   const location = useLocation();
@@ -132,6 +136,7 @@ function DashboardByRole() {
   return <RoleBasedDashboard />;
 }
 
+
 // Main application
 function App() {
   return (
@@ -140,13 +145,18 @@ function App() {
 
         {/* Public routes */}
         <Route path="/" element={<LandingPage />} />
+
         <Route path="/login" element={<Login />} />
+
+        {/* Paid subscription registration */}
+        <Route path="/register" element={<Register />} />
 
         {/* Employee Invitation Acceptance */}
         <Route
           path="/accept-invitation/:token"
           element={<AcceptInvitation />}
         />
+
 
         {/* Dashboard */}
         <Route
@@ -158,6 +168,7 @@ function App() {
           }
         />
 
+
         {/* Organization Profile */}
         <Route
           path="/organization-profile"
@@ -168,6 +179,7 @@ function App() {
           }
         />
 
+
         {/* Financial Settings */}
         <Route
           path="/financial-settings"
@@ -177,10 +189,14 @@ function App() {
             </RequireAuth>
           }
         />
+
+
+        {/* Super Admin */}
         <Route
-  path="/admin"
-  element={<SuperAdminDashboard/>}
-/>
+          path="/admin"
+          element={<SuperAdminDashboard />}
+        />
+
 
         {/* Transactions */}
         <Route
@@ -194,6 +210,7 @@ function App() {
           }
         />
 
+
         {/* Categories */}
         <Route
           path="/categories"
@@ -205,6 +222,7 @@ function App() {
             </RequireAuth>
           }
         />
+
 
         {/* Financial Imports */}
         <Route
@@ -218,6 +236,7 @@ function App() {
           }
         />
 
+
         {/* Branches */}
         <Route
           path="/branches"
@@ -227,6 +246,7 @@ function App() {
             </RequireAuth>
           }
         />
+
 
         {/* Departments */}
         <Route
@@ -238,6 +258,7 @@ function App() {
           }
         />
 
+
         {/* Invite Employees */}
         <Route
           path="/invite-employees"
@@ -248,6 +269,7 @@ function App() {
           }
         />
 
+
         {/* Employees */}
         <Route
           path="/employees"
@@ -257,6 +279,7 @@ function App() {
             </RequireAuth>
           }
         />
+
 
         {/* Finance Modules */}
         {[
@@ -289,6 +312,7 @@ function App() {
             }
           />
         ))}
+
 
         {/* Unknown routes */}
         <Route

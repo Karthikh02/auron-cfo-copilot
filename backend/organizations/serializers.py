@@ -426,3 +426,24 @@ class OrganizationLogoUploadSerializer(serializers.Serializer):
         return value
 
 
+
+
+# Organization Owner Update Serializer
+# Allows the owner to update their organization's basic details.
+
+class OrganizationUpdateSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = Organization
+
+        fields = [
+            "name",
+            "business_type",
+            "industry",
+            "country",
+            "base_currency",
+            "financial_year_start",
+            "timezone",
+            "employee_count",
+            "finance_contact",
+        ]

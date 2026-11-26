@@ -209,7 +209,7 @@
     border-radius: 4px;
     font-size: 12px;
     font-weight: 750;
-    transition: transform .2s, box-shadow .2s, background .2s
+    transition: transform .2s, box-shadow .2s, background .2s, border-color .2s, color .2s
 }
 
 .lp-button:hover {
@@ -848,24 +848,55 @@
 .lp-plan-grid {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 13px;
-    align-items: stretch
+    gap: 16px;
+    align-items: stretch;
 }
 
 .lp-plan {
-    border: 1px solid #e3eae7;
+    border: 1.5px solid #e3eae7;
     padding: 24px 19px;
     position: relative;
     display: flex;
     flex-direction: column;
-    min-height: 390px
+    min-height: 390px;
+    background: #fff;
+    transition: transform .25s ease, border-color .25s ease, background-color .25s ease, box-shadow .25s ease;
 }
 
-.lp-plan.featured {
-    border: 1.5px solid #168f82;
-    background: #f8fcfa
+/* Default featured state when grid is NOT being hovered */
+.lp-plan-grid:not(:hover) .lp-plan.featured {
+    transform: translateY(-6px);
+    border-color: #168f82;
+    background: #f8fcfa;
+    box-shadow: 0 14px 32px rgba(20, 143, 130, 0.12);
 }
 
+.lp-plan-grid:not(:hover) .lp-plan.featured .lp-button.outline {
+    background: #0d8f82;
+    border-color: #0d8f82;
+    color: #fff;
+}
+
+/* Active hover state on whichever card the cursor is over */
+.lp-plan:hover {
+    transform: translateY(-6px);
+    border-color: #168f82;
+    background: #f8fcfa;
+    box-shadow: 0 14px 32px rgba(20, 143, 130, 0.12);
+}
+
+.lp-plan:hover .lp-button.outline {
+    background: #0d8f82;
+    border-color: #0d8f82;
+    color: #fff;
+}
+
+.lp-plan:hover .lp-button.outline:hover {
+    background: #08796f;
+    border-color: #08796f;
+}
+
+/* Top green badge: visible on .featured by default, and on ANY hovered card */
 .lp-popular {
     position: absolute;
     top: -11px;
@@ -873,18 +904,20 @@
     background: #148f82;
     color: #fff;
     font-size: 8px;
+    font-weight: 700;
     letter-spacing: 1px;
-    padding: 6px 9px
+    padding: 6px 9px;
+    text-transform: uppercase;
+    opacity: 0;
+    transform: translateY(3px);
+    pointer-events: none;
+    transition: opacity .2s ease, transform .2s ease;
 }
 
-.lp-plan h3 {
-    font-size: 17px;
-    margin: 6px 0
-}
-
-.lp-plan>p {
-    font-size: 10px;
-    color: #7c898e
+.lp-plan-grid:not(:hover) .lp-plan.featured .lp-popular,
+.lp-plan:hover .lp-popular {
+    opacity: 1;
+    transform: translateY(0);
 }
 
 .lp-price {
@@ -925,6 +958,17 @@
 .lp-button.outline {
     border: 1px solid #cbdad5;
     color: #193c42
+}
+
+.lp-plan:hover .lp-button.outline {
+    background: #0d8f82;
+    border-color: #0d8f82;
+    color: #fff
+}
+
+.lp-plan:hover .lp-button.outline:hover {
+    background: #08796f;
+    border-color: #08796f
 }
 
 .lp-plan .lp-button {
@@ -1419,4 +1463,97 @@
   }
 }
 
+/* PUBLIC CHECKOUT POPUP */
 
+.lp-checkout-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(10, 18, 30, 0.75);
+  backdrop-filter: blur(6px);
+}
+
+.lp-checkout-modal {
+  position: relative;
+  width: 100%;
+  max-width: 460px;
+  padding: 36px;
+  border-radius: 18px;
+  background: #ffffff;
+  color: #172033;
+  box-shadow: 0 25px 80px rgba(0, 0, 0, 0.25);
+}
+
+.lp-checkout-close {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 30px;
+  cursor: pointer;
+}
+
+.lp-checkout-modal h2 {
+  margin: 14px 0;
+  font-size: 27px;
+}
+
+.lp-checkout-modal p {
+  margin-bottom: 24px;
+  color: #64748b;
+  line-height: 1.6;
+}
+
+.lp-checkout-modal form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lp-checkout-modal label {
+  font-weight: 600;
+}
+
+.lp-checkout-modal input {
+  width: 100%;
+  padding: 14px;
+  border: 1px solid #d5dce5;
+  border-radius: 9px;
+  font-size: 15px;
+  outline: none;
+}
+
+.lp-checkout-modal input:focus {
+  border-color: #55bfae;
+  box-shadow: 0 0 0 3px rgba(85, 191, 174, 0.15);
+}
+
+.lp-checkout-modal form button {
+  width: 100%;
+  margin-top: 8px;
+  cursor: pointer;
+}
+
+.lp-checkout-modal button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.lp-checkout-modal > small {
+  display: block;
+  margin-top: 20px;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+@media (max-width: 480px) {
+  .lp-checkout-modal {
+    padding: 28px 22px;
+  }
+}

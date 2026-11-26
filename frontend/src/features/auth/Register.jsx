@@ -1,10 +1,14 @@
 
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { registerUser } from "./AuthService";
 
 function Register() {
   const navigate = useNavigate();
+
+  // Read payment registration token from the URL.
+  const [searchParams] = useSearchParams();
+  const token = searchParams.get("token");
 
   const initialFormData = {
     name: "",
@@ -27,7 +31,7 @@ function Register() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  // Handle input changes
+  // Handle input changes.
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -37,12 +41,20 @@ function Register() {
     }));
   };
 
-  // Handle registration submission
+  // Handle registration submission.
   const handleSubmit = async (e) => {
     e.preventDefault();
 
     setError("");
     setSuccess("");
+
+    // Payment token is mandatory.
+    if (!token) {
+      setError(
+        "Invalid or missing payment registration link. Please use the registration link sent to your email."
+      );
+      return;
+    }
 
     if (formData.password !== confirmPassword) {
       setError("Passwords do not match.");
@@ -57,6 +69,7 @@ function Register() {
     const userData = {
       ...formData,
       employee_count: Number(formData.employee_count),
+      token: token,
     };
 
     try {
@@ -65,7 +78,8 @@ function Register() {
       const data = await registerUser(userData);
 
       setSuccess(
-        data.message || "Registration submitted successfully!"
+        data.message ||
+        "Registration submitted successfully!"
       );
 
       setFormData(initialFormData);
@@ -329,11 +343,14 @@ function Register() {
                     id="owner-email"
                     type="email"
                     name="owner_email"
-                    placeholder="Enter email address"
+                    placeholder="Enter email address used for payment"
                     value={formData.owner_email}
                     onChange={handleChange}
                     required
                   />
+                  <small>
+                    Use the same email address used during payment.
+                  </small>
                 </div>
 
                 <div className="register-field">
@@ -374,9 +391,11 @@ function Register() {
               <button
                 type="submit"
                 className="register-submit-btn"
-                disabled={loading}
+                disabled={loading || !token}
               >
-                {loading ? "Submitting Registration..." : "Create Organization Account"}
+                {loading
+                  ? "Submitting Registration..."
+                  : "Create Organization Account"}
               </button>
 
               <p>
@@ -393,7 +412,7 @@ function Register() {
 
             <button
               type="button"
-              onClick={() => navigate("/")}
+              onClick={() => navigate("/login")}
             >
               Login
             </button>

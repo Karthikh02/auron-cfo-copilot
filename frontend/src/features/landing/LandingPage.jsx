@@ -1,4 +1,7 @@
-import { apiRequest } from "../auth/AuthService";
+import {
+  createPublicOrder,
+  verifyPublicPayment,
+} from "../auth/AuthService";
 
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -18,6 +21,7 @@ const plans = [
     name: "Starter",
     price: "₹1,499",
     audience: "For small businesses",
+    badge: "SMALL BUSINESSES",
     items: [
       "Basic financial dashboard",
       "CSV / Excel imports",
@@ -30,6 +34,7 @@ const plans = [
     name: "Growth",
     price: "₹3,999",
     audience: "For growing companies",
+    badge: "GROWING BUSINESSES",
     featured: true,
     items: [
       "More users and imports",
@@ -43,6 +48,7 @@ const plans = [
     name: "Business",
     price: "₹9,999",
     audience: "For established businesses",
+    badge: "ESTABLISHED BUSINESSES",
     items: [
       "Advanced dashboards",
       "Multiple departments and branches",
@@ -55,6 +61,7 @@ const plans = [
     name: "Enterprise",
     price: "Custom",
     audience: "For larger organisations",
+    badge: "ENTERPRISE",
     items: [
       "Custom limits and integrations",
       "API and custom reports",
@@ -80,7 +87,7 @@ const faqs = [
   ],
   [
     "Can I create an account directly?",
-    "New customers should contact Alpha Auron to discuss access and subscription. Public self-registration is not offered on this page."
+    "No. First, choose a subscription plan and complete the payment. After successful payment verification, we will send a secure registration link to your email. Use that link to register your account and organisation. Once the administrator approves your organisation, you can log in and start using Auron CFO Copilot."
   ],
   [
     "Does the AI execute payments?",
@@ -121,18 +128,128 @@ function AuronLogo() {
   );
 }
 
-const openLandingRazorpay = async (e, closeFn, planName = "growth") => { if (e && e.preventDefault) e.preventDefault(); if (closeFn) closeFn(); if (!window.Razorpay) { alert("Razorpay checkout failed to load."); return; } const orgId = localStorage.getItem("X-Organisation-ID") || localStorage.getItem("org_id") || localStorage.getItem("organisation_id") || ""; try { const hdrs = { "Content-Type": "application/json" }; if (orgId) hdrs["X-Organisation-ID"] = String(orgId); const order = await apiRequest("/ai/billing/create-order/", { method: "POST", headers: hdrs, body: JSON.stringify({ plan: planName }) }); const rzp = new window.Razorpay({ key: order.key_id, amount: order.amount, currency: order.currency || "INR", name: "Auron CFO Copilot", description: planName.toUpperCase() + " Plan (30 Days)", order_id: order.order_id, theme: { color: "#f43f5e" }, handler: async function (resp) { await apiRequest("/ai/billing/verify-payment/", { method: "POST", headers: hdrs, body: JSON.stringify({ ...resp, plan: planName }) }); alert("Payment verified! Plan active."); } }); rzp.open(); } catch (err) { alert(err?.message || "Unable to start Razorpay checkout."); } };
-
 export default function LandingPage() {
   const [menu, setMenu] = useState(false);
   const [faq, setFaq] = useState(0);
   const [billing, setBilling] = useState("monthly");
 
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [checkoutEmail, setCheckoutEmail] = useState("");
+  const [selectedPlan, setSelectedPlan] = useState("");
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+
   const location = useLocation();
 
   const close = () => setMenu(false);
 
-  // Scroll to pricing after navigating from Login page
+  // Open the email popup after the customer selects a plan.
+  const openLandingRazorpay = (e, planName = "growth") => {
+    e?.preventDefault();
+
+    if (checkoutLoading) return;
+
+    setSelectedPlan(planName);
+    setCheckoutEmail("");
+    setCheckoutOpen(true);
+  };
+
+  // Create a public Razorpay order and start payment.
+  const handlePublicCheckout = async (e) => {
+    e.preventDefault();
+
+    if (checkoutLoading) return;
+
+    const email = checkoutEmail.trim();
+
+    if (!email) {
+      alert("Please enter your email address.");
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      alert("Please enter a valid email address.");
+      return;
+    }
+
+    if (!window.Razorpay) {
+      alert("Razorpay checkout failed to load. Please refresh the page.");
+      return;
+    }
+
+    try {
+      setCheckoutLoading(true);
+
+      // The backend determines the actual plan price.
+      const order = await createPublicOrder(email, selectedPlan);
+
+      if (!order?.key_id || !order?.order_id || !order?.amount) {
+        throw new Error("Invalid Razorpay order response.");
+      }
+
+      const razorpay = new window.Razorpay({
+        key: order.key_id,
+        amount: order.amount,
+        currency: order.currency || "INR",
+        name: "Auron CFO Copilot",
+        description: `${selectedPlan.toUpperCase()} Plan (30 Days)`,
+        order_id: order.order_id,
+
+        prefill: {
+          email: email,
+        },
+
+        theme: {
+          color: "#f43f5e",
+        },
+
+        handler: async (response) => {
+          try {
+            setCheckoutLoading(true);
+
+            // Backend verifies payment before sending registration email.
+            await verifyPublicPayment(response);
+
+            setCheckoutOpen(false);
+            setCheckoutEmail("");
+
+            alert(
+              "Payment verified successfully! Please check your email for the registration link."
+            );
+          } catch (error) {
+            console.error("Payment verification error:", error);
+
+            alert(
+              error?.message ||
+                "Payment verification failed. Please contact support."
+            );
+          } finally {
+            setCheckoutLoading(false);
+          }
+        },
+
+        modal: {
+          ondismiss: () => {
+            console.log("Razorpay checkout closed.");
+          },
+        },
+      });
+
+      razorpay.open();
+
+    } catch (error) {
+      console.error("Public checkout error:", error);
+
+      alert(
+        error?.message ||
+          "Unable to start payment. Please try again."
+      );
+
+    } finally {
+      setCheckoutLoading(false);
+    }
+  };
+
+  // Scroll to pricing after navigating from Login page.
   useEffect(() => {
     if (location.hash !== "#pricing") return;
 
@@ -178,7 +295,12 @@ export default function LandingPage() {
           <a href="#pricing" onClick={close}>Pricing</a>
           <a href="#faq" onClick={close}>FAQ</a>
 
-          <a className="lp-get-started" href="#pricing" onClick={(e) => openLandingRazorpay(e, close)}>
+          {/* Navbar Get Started only scrolls to pricing */}
+          <a
+            className="lp-get-started"
+            href="#pricing"
+            onClick={close}
+          >
             Get Started <span>→</span>
           </a>
 
@@ -213,7 +335,9 @@ export default function LandingPage() {
             </p>
 
             <div className="lp-actions">
-              <a className="lp-button primary" href="#pricing" onClick={(e) => openLandingRazorpay(e, null, "growth")}>
+
+              {/* Hero Get Started only scrolls to pricing */}
+              <a className="lp-button primary" href="#pricing">
                 Get Started <span>→</span>
               </a>
 
@@ -225,6 +349,7 @@ export default function LandingPage() {
               >
                 Talk to our team ↗
               </a>
+
             </div>
 
             <div className="lp-hero-proof">
@@ -697,9 +822,9 @@ export default function LandingPage() {
                 key={p.name}
               >
 
-                {p.featured && (
+                {p.badge && (
                   <div className="lp-popular">
-                    GROWING BUSINESSES
+                    {p.badge}
                   </div>
                 )}
 
@@ -721,7 +846,27 @@ export default function LandingPage() {
                   ))}
                 </ul>
 
-                {p.name === "Enterprise" ? (<a href={contact} target="_blank" rel="noreferrer" className="lp-button outline">Contact Sales ↗</a>) : (<a href="#pricing" onClick={(e) => openLandingRazorpay(e, null, p.name.toLowerCase())} className={p.featured ? "lp-button primary" : "lp-button outline"}>Get Started →</a>)}
+                {p.name === "Enterprise" ? (
+                  <a
+                    href={contact}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="lp-button outline"
+                  >
+                    Contact Sales ↗
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={checkoutLoading}
+                    onClick={(e) =>
+                      openLandingRazorpay(e, p.name.toLowerCase())
+                    }
+                    className={p.featured ? "lp-button primary" : "lp-button outline"}
+                  >
+                    {checkoutLoading ? "Please wait..." : "Select Plans →"}
+                  </button>
+                )}
 
               </article>
             ))}
@@ -839,7 +984,8 @@ export default function LandingPage() {
 
           <div className="lp-actions">
 
-            <a className="lp-button primary" href="#pricing" onClick={(e) => openLandingRazorpay(e, null, "growth")}>
+            {/* Final CTA Get Started only scrolls to pricing */}
+            <a className="lp-button primary" href="#pricing">
               Get Started →
             </a>
 
@@ -861,6 +1007,79 @@ export default function LandingPage() {
         </section>
 
       </main>
+
+      {/* PUBLIC CHECKOUT EMAIL POPUP */}
+
+      {checkoutOpen && (
+        <div
+          className="lp-checkout-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !checkoutLoading) {
+              setCheckoutOpen(false);
+            }
+          }}
+        >
+          <div
+            className="lp-checkout-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="checkout-title"
+          >
+            <button
+              type="button"
+              className="lp-checkout-close"
+              onClick={() => setCheckoutOpen(false)}
+              disabled={checkoutLoading}
+              aria-label="Close checkout"
+            >
+              ×
+            </button>
+
+            <div className="lp-eyebrow">SECURE CHECKOUT</div>
+
+            <h2 id="checkout-title">
+              Start your {selectedPlan} plan
+            </h2>
+
+            <p>
+              Enter your email address. After successful payment,
+              we'll send your registration link to this email.
+            </p>
+
+            <form onSubmit={handlePublicCheckout}>
+              <label htmlFor="checkout-email">
+                Email address
+              </label>
+
+              <input
+                id="checkout-email"
+                type="email"
+                value={checkoutEmail}
+                onChange={(e) => setCheckoutEmail(e.target.value)}
+                placeholder="you@example.com"
+                required
+                disabled={checkoutLoading}
+                autoComplete="email"
+              />
+
+              <button
+                type="submit"
+                className="lp-button primary"
+                disabled={checkoutLoading}
+              >
+                {checkoutLoading
+                  ? "Please wait..."
+                  : "Continue to payment →"}
+              </button>
+            </form>
+
+            <small>
+              Your account registration will happen after payment
+              verification. Login access is subject to organisation approval.
+            </small>
+          </div>
+        </div>
+      )}
 
       {/* FOOTER */}
 
@@ -896,19 +1115,10 @@ export default function LandingPage() {
         </div>
 
         <div className="lp-footer-bottom">
-          <span>
-            © 2026 Alpha Auron Private Limited. All rights reserved.
-          </span>
-
-          <span>
-            <a
-              href={contact}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Contact Alpha Auron
-            </a>
-          </span>
+          <span>© {new Date().getFullYear()} Alpha Auron. All rights reserved.</span>
+          <div>
+            <a href={contact} target="_blank" rel="noreferrer">Contact</a>
+          </div>
         </div>
 
       </footer>

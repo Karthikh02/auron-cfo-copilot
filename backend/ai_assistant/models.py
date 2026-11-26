@@ -145,23 +145,84 @@ class AIQuota(models.Model):
         unique_together = ('user', 'organisation')
 
 
-class AIQuota(models.Model):
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name='ai_quotas'
+class SubscriptionPurchase(models.Model):
+    """
+    Tracks a customer's paid subscription before account registration.
+    """
+
+    PLAN_CHOICES = [
+        ('starter', 'Starter'),
+        ('growth', 'Growth'),
+        ('business', 'Business'),
+    ]
+
+    PAYMENT_STATUS_CHOICES = [
+    ('created', 'Order Created'),
+    ('paid', 'Payment Verified'),
+    ('failed', 'Payment Failed'),
+    ('registered', 'Registration Completed'),
+    ('activated', 'Subscription Activated'),
+]
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False
     )
+
+    customer_email = models.EmailField(db_index=True)
+
+    plan = models.CharField(
+        max_length=20,
+        choices=PLAN_CHOICES
+    )
+
+    amount = models.PositiveIntegerField(
+        help_text="Payment amount stored in paise."
+    )
+
+    razorpay_order_id = models.CharField(
+        max_length=120,
+        unique=True
+    )
+
+    razorpay_payment_id = models.CharField(
+        max_length=120,
+        unique=True,
+        null=True,
+        blank=True
+    )
+
+    payment_status = models.CharField(
+        max_length=20,
+        choices=PAYMENT_STATUS_CHOICES,
+        default='created',
+        db_index=True
+    )
+
+    registration_token = models.UUIDField(
+        default=uuid.uuid4,
+        unique=True,
+        editable=False
+    )
+
+    registration_token_expires_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    registration_completed = models.BooleanField(default=False)
+
     organisation = models.ForeignKey(
         'organizations.Organization',
-        on_delete=models.CASCADE,
-        related_name='ai_quotas'
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='subscription_purchases'
     )
-    plan = models.CharField(max_length=20, default='free')
-    questions_used = models.PositiveIntegerField(default=0)
-    question_limit = models.PositiveIntegerField(default=10)
-    subscription_expiry = models.DateTimeField(null=True, blank=True)
-    razorpay_payment_id = models.CharField(max_length=120, null=True, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
-    class Meta:
-        unique_together = ('user', 'organisation')
+    def __str__(self):
+        return f"{self.customer_email} - {self.plan} - {self.payment_status}"
