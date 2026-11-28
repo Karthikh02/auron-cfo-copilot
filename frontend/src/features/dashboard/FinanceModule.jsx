@@ -1,3 +1,5 @@
+import ManagementIntelligencePanel from "./ManagementIntelligencePanel";
+import EnterprisePanel from "./EnterprisePanel";
 import AIQuotaBox, { useQuota } from "./AIQuotaBox";
 import { useEffect, useMemo, useState } from "react";
 import { apiRequest } from "../auth/AuthService";
@@ -252,6 +254,7 @@ function useFinanceSnapshot(user) {
     analytics,
     loading,
     error,
+    refreshKey,
     refresh: () => setRefreshKey((value) => value + 1),
   };
 }
@@ -408,7 +411,7 @@ function exportCSV(filename, headers, rows) {
 }
 
 function Overview({ user }) {
-  const { transactions, accounts, openingBalances, analytics, loading, error, refresh } = useFinanceSnapshot(user);
+  const { transactions, accounts, openingBalances, analytics, loading, error, refreshKey, refresh } = useFinanceSnapshot(user);
   const currency = user?.organizations?.[0]?.base_currency || accounts[0]?.currency || "INR";
   const currencyTransactions = transactions.filter((item) => (item.currency || currency) === currency);
   const revenue = currencyTransactions.filter((item) => item.transaction_type === "revenue").reduce((sum, item) => sum + Number(item.amount || 0), 0);
@@ -1417,7 +1420,7 @@ function AuditLogs() {
 /* FINANCIAL HEALTH */
 
 function Health({ user }) {
-  const { transactions, accounts, openingBalances, analytics, loading, error, refresh } = useFinanceSnapshot(user);
+  const { transactions, accounts, openingBalances, analytics, loading, error, refreshKey, refresh } = useFinanceSnapshot(user);
   const currency = user?.organizations?.[0]?.base_currency || accounts[0]?.currency || "INR";
   const payrollRatio = analytics?.payroll_ratio?.payroll_ratio_pct;
   const balances = accounts.filter((account) => account.is_active && account.currency === currency).map((account) => accountBalance(account, openingBalances, transactions));
@@ -1435,6 +1438,8 @@ function Health({ user }) {
         <Stat label="Transaction count" value={loading ? "Loading..." : transactions.length} note="Saved organisation transactions" />
         <Stat label="Cash runway" value="Not calculated" note="Dated cash-burn history and obligations required" />
       </div>
+      <ManagementIntelligencePanel organizationId={getOrganizationId(user)} money={money} currency={currency} refreshKey={refreshKey} Panel={Panel} Stat={Stat} />
+      <EnterprisePanel organizationId={getOrganizationId(user)} money={money} currency={currency} refreshKey={refreshKey} Panel={Panel} Stat={Stat} />
       <Panel title="Indicator coverage">
         <div className="fm-table-wrap"><table className="fm-table"><thead><tr><th>Indicator</th><th>Current status</th><th>Data requirement</th></tr></thead><tbody>
           <tr><td>Closing cash</td><td>{cashAvailable === null ? "Incomplete" : "Calculated"}</td><td>Opening balance for every active account plus transactions</td></tr>

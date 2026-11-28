@@ -214,3 +214,441 @@ class FinanceIntelligence(OrgFinanceView):
         p_rev = (sum((month_map[k]['revenue'] for k in m_keys), Decimal('0.00')) / Decimal(len(m_keys))).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP) if m_keys else Decimal('0.00')
         p_exp = (sum((month_map[k]['expense'] for k in m_keys), Decimal('0.00')) / Decimal(len(m_keys))).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP) if m_keys else Decimal('0.00')
         return Response({'organization_id': org.id, 'anomalies': anomalies, 'receivables_behaviour': {'total_outstanding': str(self._q2(tot_out)), 'top_two_concentration_pct': str(top2_ar), 'high_concentration_risk': top2_ar >= Decimal('60.00'), 'customers': customers}, 'supplier_planning': {'total_outstanding': str(self._q2(sup_out)), 'top_two_concentration_pct': str(top2_ap), 'high_concentration_risk': top2_ap >= Decimal('60.00'), 'suppliers': suppliers}, 'rolling_forecast': {'window_months': len(m_keys), 'projected_revenue': str(p_rev), 'projected_expense': str(p_exp), 'projected_net': str(self._q2(p_rev - p_exp)), 'method': 'simple_rolling_average'}, 'category_profitability': categories, 'department_contribution': departments})
+
+
+class FinanceManagementIntelligence(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    def get(self, request):
+        org_id = request.headers.get("X-Organisation-ID")
+        if not org_id:
+            return Response({"error": "Organisation context missing."}, status=status.HTTP_400_BAD_REQUEST)
+        org = get_object_or_404(Organization, id=org_id, approval_status="approved")
+        if not OrganisationMembership.objects.filter(user=request.user, organization=org, status="active").exists():
+            return Response({"error": "You do not have access to this organisation."}, status=status.HTTP_403_FORBIDDEN)
+        from ai_assistant.mgmt_intel import build_management_intelligence
+        return Response(build_management_intelligence(org), status=status.HTTP_200_OK)
+
+
+class FinanceEnterpriseConsolidationView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _q2(self, val):
+        return Decimal(str(val or "0.00")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    def _is_intercompany(self, ref, cat):
+        r = (ref or "").strip().upper()
+        c = (cat or "").strip().upper()
+        return r.startswith(("IC-", "IC_", "INTERCOMPANY")) or c.startswith(("IC-", "IC_", "INTERCOMPANY"))
+
+    def get(self, request):
+        from organizations.models import Branch
+
+        org_id = request.headers.get("X-Organisation-ID") or request.query_params.get("organization_id")
+        if not org_id:
+            return Response({"error": "Organisation context missing."}, status=status.HTTP_400_BAD_REQUEST)
+        primary_org = get_object_or_404(Organization, id=org_id, approval_status="approved")
+        if not request.user.is_superuser and not OrganisationMembership.objects.filter(
+            user=request.user, organization=primary_org, status="active"
+        ).exists():
+            return Response({"error": "You do not have access to this organisation."}, status=status.HTTP_403_FORBIDDEN)
+
+        if request.user.is_superuser:
+            allowed_qs = Organization.objects.filter(approval_status="approved").order_by("id")
+        else:
+            allowed_ids = OrganisationMembership.objects.filter(
+                user=request.user, status="active", organization__approval_status="approved"
+            ).values_list("organization_id", flat=True)
+            allowed_qs = Organization.objects.filter(id__in=allowed_ids).order_by("id")
+
+        exclude_ic = str(request.query_params.get("exclude_intercompany", "false")).lower() in ("1", "true", "yes")
+        period = (request.query_params.get("period") or "").strip()
+        selected_orgs = list(allowed_qs)
+
+        branch_map = {
+            b.id: {
+                "branch_id": b.id, "organization_id": b.organization_id,
+                "organization_name": b.organization.name, "branch_name": b.branch_name,
+                "city": b.city, "is_active": b.is_active,
+                "revenue": Decimal("0.00"), "expense": Decimal("0.00"), "net": Decimal("0.00"),
+                "receivable": Decimal("0.00"), "payable": Decimal("0.00"),
+                "payroll": Decimal("0.00"), "budget": Decimal("0.00"),
+            }
+            for b in Branch.objects.filter(organization__in=selected_orgs).select_related("organization")
+        }
+        unassigned = {
+            "branch_id": None, "organization_id": primary_org.id,
+            "organization_name": primary_org.name, "branch_name": "Unassigned",
+            "city": "", "is_active": True,
+            "revenue": Decimal("0.00"), "expense": Decimal("0.00"), "net": Decimal("0.00"),
+            "receivable": Decimal("0.00"), "payable": Decimal("0.00"),
+            "payroll": Decimal("0.00"), "budget": Decimal("0.00"),
+        }
+        entity_map = {
+            o.id: {
+                "organization_id": o.id, "name": o.name, "base_currency": o.base_currency,
+                "is_primary": o.id == primary_org.id,
+                "revenue": Decimal("0.00"), "expense": Decimal("0.00"), "net": Decimal("0.00"),
+                "receivable": Decimal("0.00"), "payable": Decimal("0.00"),
+                "payroll": Decimal("0.00"), "budget": Decimal("0.00"),
+                "intercompany_excluded_count": 0,
+            }
+            for o in selected_orgs
+        }
+
+        tx_qs = Transaction.objects.filter(organization__in=selected_orgs).select_related("category")
+        if period:
+            tx_qs = tx_qs.filter(transaction_date__startswith=period)
+        for tx in tx_qs:
+            cat_name = tx.category.name if tx.category else ""
+            if exclude_ic and self._is_intercompany(tx.description, cat_name):
+                entity_map[tx.organization_id]["intercompany_excluded_count"] += 1
+                continue
+            amt = Decimal(str(tx.amount or "0.00"))
+            b_entry = branch_map.get(tx.branch_id, unassigned)
+            e_entry = entity_map[tx.organization_id]
+            if tx.transaction_type == "revenue":
+                b_entry["revenue"] += amt; e_entry["revenue"] += amt
+            elif tx.transaction_type == "expense":
+                b_entry["expense"] += amt; e_entry["expense"] += amt
+
+        rec_qs = FinanceRecord.objects.filter(organization__in=selected_orgs)
+        if period:
+            rec_qs = rec_qs.filter(period=period)
+        for rec in rec_qs:
+            if exclude_ic and self._is_intercompany(rec.reference, rec.category):
+                entity_map[rec.organization_id]["intercompany_excluded_count"] += 1
+                continue
+            amt = Decimal(str(rec.amount or "0.00"))
+            b_entry = branch_map.get(rec.branch_id, unassigned)
+            e_entry = entity_map[rec.organization_id]
+            if rec.record_type in ("receivable", "payable", "payroll", "budget"):
+                b_entry[rec.record_type] += amt; e_entry[rec.record_type] += amt
+
+        branches_out = []
+        for item in list(branch_map.values()) + [unassigned]:
+            if item["branch_id"] is None and not any(item[k] != Decimal("0.00") for k in ("revenue", "expense", "receivable", "payable", "payroll", "budget")):
+                continue
+            item["net"] = self._q2(item["revenue"] - item["expense"])
+            for k in ("revenue", "expense", "net", "receivable", "payable", "payroll", "budget"):
+                item[k] = str(self._q2(item[k]))
+            branches_out.append(item)
+
+        entities_out = []
+        tot_rev = tot_exp = tot_ar = tot_ap = tot_pay = tot_bud = Decimal("0.00")
+        for item in entity_map.values():
+            tot_rev += item["revenue"]; tot_exp += item["expense"]
+            tot_ar += item["receivable"]; tot_ap += item["payable"]
+            tot_pay += item["payroll"]; tot_bud += item["budget"]
+            item["net"] = self._q2(item["revenue"] - item["expense"])
+            for k in ("revenue", "expense", "net", "receivable", "payable", "payroll", "budget"):
+                item[k] = str(self._q2(item[k]))
+            entities_out.append(item)
+
+        return Response({
+            "primary_organization_id": primary_org.id,
+            "reporting_currency": primary_org.base_currency,
+            "exclude_intercompany": exclude_ic,
+            "period": period or None,
+            "consolidated_totals": {
+                "revenue": str(self._q2(tot_rev)), "expense": str(self._q2(tot_exp)),
+                "net": str(self._q2(tot_rev - tot_exp)), "receivable": str(self._q2(tot_ar)),
+                "payable": str(self._q2(tot_ap)), "payroll": str(self._q2(tot_pay)),
+                "budget": str(self._q2(tot_bud)),
+            },
+            "entities": entities_out,
+            "branches": branches_out,
+        }, status=status.HTTP_200_OK)
+
+
+class FinanceEnterpriseModelsView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from django.core.cache import cache
+
+        org_id = request.headers.get("X-Organisation-ID") or request.query_params.get("organization_id")
+        if not org_id:
+            return Response({"error": "Organisation context missing."}, status=status.HTTP_400_BAD_REQUEST)
+        org = get_object_or_404(Organization, id=org_id, approval_status="approved")
+        if not request.user.is_superuser and not OrganisationMembership.objects.filter(
+            user=request.user, organization=org, status="active"
+        ).exists():
+            return Response({"error": "You do not have access to this organisation."}, status=status.HTTP_403_FORBIDDEN)
+
+        models = cache.get(f"ent_custom_models:{org.id}") or []
+        tx_rev = sum(Decimal(str(t.amount or "0")) for t in Transaction.objects.filter(organization=org, transaction_type="revenue"))
+        tx_exp = sum(Decimal(str(t.amount or "0")) for t in Transaction.objects.filter(organization=org, transaction_type="expense"))
+        ar = sum(Decimal(str(r.amount or "0")) for r in FinanceRecord.objects.filter(organization=org, record_type="receivable"))
+        ap = sum(Decimal(str(r.amount or "0")) for r in FinanceRecord.objects.filter(organization=org, record_type="payable"))
+
+        ctx = {"revenue": tx_rev, "expense": tx_exp, "net": tx_rev - tx_exp, "receivable": ar, "payable": ap}
+        evaluated = []
+        for m in models:
+            expr = (m.get("formula") or "").strip()
+            val = None
+            try:
+                safe_expr = expr
+                for k, v_num in ctx.items():
+                    safe_expr = safe_expr.replace(k, f"Decimal('{v_num}')")
+                allowed_chars = set("0123456789.+-*/() Decimal'eE")
+                if safe_expr and set(safe_expr) <= allowed_chars:
+                    res = eval(safe_expr, {"__builtins__": {}, "Decimal": Decimal}, {})
+                    val = str(Decimal(str(res)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+            except Exception:
+                val = None
+            evaluated.append({**m, "evaluated_value": val})
+
+        return Response({"organization_id": org.id, "context": {k: str(v_num) for k, v_num in ctx.items()}, "models": evaluated}, status=status.HTTP_200_OK)
+
+    def post(self, request):
+        from django.core.cache import cache
+
+        org_id = request.headers.get("X-Organisation-ID") or request.data.get("organization_id")
+        if not org_id:
+            return Response({"error": "Organisation context missing."}, status=status.HTTP_400_BAD_REQUEST)
+        org = get_object_or_404(Organization, id=org_id, approval_status="approved")
+        if not request.user.is_superuser and not OrganisationMembership.objects.filter(
+            user=request.user, organization=org, status="active"
+        ).exists():
+            return Response({"error": "You do not have access to this organisation."}, status=status.HTTP_403_FORBIDDEN)
+
+        name = (request.data.get("name") or "").strip()
+        formula = (request.data.get("formula") or "").strip()
+        if not name or not formula:
+            return Response({"error": "name and formula are required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        key = f"ent_custom_models:{org.id}"
+        models = list(cache.get(key) or [])
+        item = {"id": len(models) + 1, "name": name, "formula": formula, "notes": (request.data.get("notes") or "").strip()}
+        models.append(item)
+        cache.set(key, models, timeout=None)
+        return Response(item, status=status.HTTP_201_CREATED)
+
+
+class FinanceEnterpriseSsoView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from django.core.cache import cache
+
+        org_id = request.headers.get("X-Organisation-ID") or request.query_params.get("organization_id")
+        if not org_id:
+            return Response({"error": "Organisation context missing."}, status=status.HTTP_400_BAD_REQUEST)
+        org = get_object_or_404(Organization, id=org_id, approval_status="approved")
+        if not request.user.is_superuser and not OrganisationMembership.objects.filter(
+            user=request.user, organization=org, status="active"
+        ).exists():
+            return Response({"error": "You do not have access to this organisation."}, status=status.HTTP_403_FORBIDDEN)
+
+        cfg = cache.get(f"ent_sso:{org.id}") or {
+            "enabled": False, "provider": "oidc", "entity_id": "",
+            "sso_url": "", "client_id": "", "allowed_domain": "",
+        }
+        return Response({"organization_id": org.id, "sso": cfg}, status=status.HTTP_200_OK)
+
+    def put(self, request):
+        from django.core.cache import cache
+
+        org_id = request.headers.get("X-Organisation-ID") or request.data.get("organization_id")
+        if not org_id:
+            return Response({"error": "Organisation context missing."}, status=status.HTTP_400_BAD_REQUEST)
+        org = get_object_or_404(Organization, id=org_id, approval_status="approved")
+        if not request.user.is_superuser and not OrganisationMembership.objects.filter(
+            user=request.user, organization=org, status="active"
+        ).exists():
+            return Response({"error": "You do not have access to this organisation."}, status=status.HTTP_403_FORBIDDEN)
+
+        cfg = {
+            "enabled": bool(request.data.get("enabled", False)),
+            "provider": (request.data.get("provider") or "oidc").strip(),
+            "entity_id": (request.data.get("entity_id") or "").strip(),
+            "sso_url": (request.data.get("sso_url") or "").strip(),
+            "client_id": (request.data.get("client_id") or "").strip(),
+            "allowed_domain": (request.data.get("allowed_domain") or "").strip(),
+        }
+        cache.set(f"ent_sso:{org.id}", cfg, timeout=None)
+        return Response({"organization_id": org.id, "sso": cfg}, status=status.HTTP_200_OK)
+
+
+class FinanceEnterpriseAuditView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _get_org(self, request, payload=None):
+        payload = payload or {}
+        org_id = request.headers.get("X-Organisation-ID") or request.query_params.get("organization_id") or payload.get("organization_id")
+        if not org_id:
+            return None, Response({"error": "Organisation context missing."}, status=status.HTTP_400_BAD_REQUEST)
+        org = get_object_or_404(Organization, id=org_id, approval_status="approved")
+        if not request.user.is_superuser and not OrganisationMembership.objects.filter(
+            user=request.user, organization=org, status="active"
+        ).exists():
+            return None, Response({"error": "You do not have access to this organisation."}, status=status.HTTP_403_FORBIDDEN)
+        return org, None
+
+    def get(self, request):
+        from django.core.cache import cache
+
+        org, err = self._get_org(request)
+        if err:
+            return err
+        logs = list(cache.get(f"ent_audit:{org.id}") or [])
+        action = (request.query_params.get("action") or "").strip().lower()
+        resource_type = (request.query_params.get("resource_type") or "").strip().lower()
+        if action:
+            logs = [x for x in logs if action in (x.get("action") or "").lower()]
+        if resource_type:
+            logs = [x for x in logs if resource_type in (x.get("resource_type") or "").lower()]
+
+        if request.query_params.get("format") == "csv":
+            resp = HttpResponse(content_type="text/csv")
+            resp["Content-Disposition"] = f'attachment; filename="audit_log_org_{org.id}.csv"'
+            writer = csv.writer(resp)
+            writer.writerow(["id", "timestamp", "actor", "action", "resource_type", "resource_id", "ip_address"])
+            for row in logs:
+                writer.writerow([row.get("id"), row.get("timestamp"), row.get("actor"), row.get("action"), row.get("resource_type"), row.get("resource_id"), row.get("ip_address")])
+            return resp
+
+        return Response({"organization_id": org.id, "count": len(logs), "logs": logs}, status=status.HTTP_200_OK)
+
+    def post(self, request):
+        from django.core.cache import cache
+
+        org, err = self._get_org(request, request.data)
+        if err:
+            return err
+        key = f"ent_audit:{org.id}"
+        logs = list(cache.get(key) or [])
+        entry = {
+            "id": len(logs) + 1,
+            "timestamp": timezone.now().isoformat(),
+            "actor": getattr(request.user, "email", None) or getattr(request.user, "username", "system"),
+            "action": (request.data.get("action") or "record.updated").strip(),
+            "resource_type": (request.data.get("resource_type") or "finance_record").strip(),
+            "resource_id": str(request.data.get("resource_id") or ""),
+            "ip_address": request.META.get("REMOTE_ADDR", ""),
+        }
+        logs.insert(0, entry)
+        cache.set(key, logs[:500], timeout=None)
+        return Response(entry, status=status.HTTP_201_CREATED)
+
+
+class FinanceEnterpriseIntegrationsView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _get_org(self, request, payload=None):
+        payload = payload or {}
+        org_id = request.headers.get("X-Organisation-ID") or request.query_params.get("organization_id") or payload.get("organization_id")
+        if not org_id:
+            return None, Response({"error": "Organisation context missing."}, status=status.HTTP_400_BAD_REQUEST)
+        org = get_object_or_404(Organization, id=org_id, approval_status="approved")
+        if not request.user.is_superuser and not OrganisationMembership.objects.filter(
+            user=request.user, organization=org, status="active"
+        ).exists():
+            return None, Response({"error": "You do not have access to this organisation."}, status=status.HTTP_403_FORBIDDEN)
+        return org, None
+
+    def get(self, request):
+        from django.core.cache import cache
+
+        org, err = self._get_org(request)
+        if err:
+            return err
+        items = list(cache.get(f"ent_integrations:{org.id}") or [])
+        return Response({"organization_id": org.id, "integrations": items}, status=status.HTTP_200_OK)
+
+    def post(self, request):
+        import hashlib, hmac
+        from django.core.cache import cache
+
+        org, err = self._get_org(request, request.data)
+        if err:
+            return err
+        name = (request.data.get("name") or "").strip()
+        target_url = (request.data.get("target_url") or "").strip()
+        if not name or not target_url:
+            return Response({"error": "name and target_url are required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        secret = (request.data.get("signing_secret") or "auron-enterprise-secret").encode("utf-8")
+        sig = hmac.new(secret, f"{org.id}:{name}:{target_url}".encode("utf-8"), hashlib.sha256).hexdigest()[:16]
+        key = f"ent_integrations:{org.id}"
+        items = list(cache.get(key) or [])
+        item = {
+            "id": len(items) + 1,
+            "name": name,
+            "target_url": target_url,
+            "event": (request.data.get("event") or "finance.report.ready").strip(),
+            "active": bool(request.data.get("active", True)),
+            "signature_preview": f"sha256={sig}...",
+            "created_at": timezone.now().isoformat(),
+        }
+        items.append(item)
+        cache.set(key, items, timeout=None)
+        return Response(item, status=status.HTTP_201_CREATED)
+
+
+class FinanceEnterpriseRetentionView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def _get_org(self, request, payload=None):
+        payload = payload or {}
+        org_id = request.headers.get("X-Organisation-ID") or request.query_params.get("organization_id") or payload.get("organization_id")
+        if not org_id:
+            return None, Response({"error": "Organisation context missing."}, status=status.HTTP_400_BAD_REQUEST)
+        org = get_object_or_404(Organization, id=org_id, approval_status="approved")
+        if not request.user.is_superuser and not OrganisationMembership.objects.filter(
+            user=request.user, organization=org, status="active"
+        ).exists():
+            return None, Response({"error": "You do not have access to this organisation."}, status=status.HTTP_403_FORBIDDEN)
+        return org, None
+
+    def get(self, request):
+        from django.core.cache import cache
+
+        org, err = self._get_org(request)
+        if err:
+            return err
+        policy = cache.get(f"ent_retention:{org.id}") or {
+            "transactions_days": 2555,
+            "audit_days": 1825,
+            "reports_days": 730,
+            "legal_hold": False,
+        }
+        return Response({"organization_id": org.id, "retention": policy}, status=status.HTTP_200_OK)
+
+    def put(self, request):
+        from django.core.cache import cache
+
+        org, err = self._get_org(request, request.data)
+        if err:
+            return err
+        policy = {
+            "transactions_days": int(request.data.get("transactions_days", 2555)),
+            "audit_days": int(request.data.get("audit_days", 1825)),
+            "reports_days": int(request.data.get("reports_days", 730)),
+            "legal_hold": bool(request.data.get("legal_hold", False)),
+        }
+        cache.set(f"ent_retention:{org.id}", policy, timeout=None)
+        return Response({"organization_id": org.id, "retention": policy}, status=status.HTTP_200_OK)
+
+    def post(self, request):
+        from django.core.cache import cache
+
+        org, err = self._get_org(request, request.data)
+        if err:
+            return err
+        policy = cache.get(f"ent_retention:{org.id}") or {
+            "transactions_days": 2555,
+            "audit_days": 1825,
+            "reports_days": 730,
+            "legal_hold": False,
+        }
+        mode = (request.data.get("action") or "dry_run").strip().lower()
+        if policy.get("legal_hold"):
+            return Response({"error": "Retention purge blocked while legal_hold is active.", "retention": policy}, status=status.HTTP_409_CONFLICT)
+
+        cutoff = timezone.now().date() - timedelta(days=int(policy.get("transactions_days", 2555)))
+        expired_qs = Transaction.objects.filter(organization=org, transaction_date__lt=cutoff)
+        count = expired_qs.count()
+        if mode == "purge":
+            expired_qs.delete()
+        return Response({"organization_id": org.id, "mode": mode, "cutoff_date": str(cutoff), "affected_transactions": count}, status=status.HTTP_200_OK)

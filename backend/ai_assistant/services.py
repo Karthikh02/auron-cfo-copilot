@@ -53,6 +53,10 @@ class AICFOAssistantService:
                 res_list.append((acc, ob, rev, exp, cur))
                 sources.append({"source_type": "account", "source_id": str(acc.id), "reference_label": acc.account_name, "snippet": f"Opening {ob.opening_amount:,.2f} {ob.currency}; Rev {rev:,.2f}; Exp {exp:,.2f}; Current {cur:,.2f}."})
             answer_text = ("\n".join([f"Current balances for {organisation.name}:"] + [f"{a.account_name} ({a.account_type}): {c:,.2f} {o.currency} (Opening {o.opening_amount:,.2f}, Rev {r:,.2f}, Exp {e:,.2f})" for a, o, r, e, c in res_list] + (["Missing opening balance: " + ", ".join(miss_list)] if miss_list else []))) if res_list else f"No verified opening balance records found for active accounts of {organisation.name}."
+        elif any(k in lq for k in ["commentary", "trend", "trends", "management", "summary", "budget risk", "risk", "assumption", "assumptions", "scenario", "scenarios", "report", "brief", "suggested action", "actions"]):
+            from .mgmt_intel import build_management_reply
+            answer_text, mgmt_src = build_management_reply(organisation)
+            sources.append(mgmt_src)
         elif any(k in lq for k in ["anomaly", "anomalies", "duplicate", "spike", "receivable", "receivables", "concentration", "customer", "supplier", "suppliers", "payable", "rolling", "department", "margin", "contribution", "category"]):
             from .intel_helper import build_intelligence_reply
             answer_text, intel_src = build_intelligence_reply(organisation, _q2)
