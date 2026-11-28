@@ -108,3 +108,109 @@ class FinanceReport(OrgFinanceView):
         writer=csv.writer(response); writer.writerow(['Type','Name','Reference','Date','Due date','Period','Department','Amount','Paid amount','Outstanding','Status'])
         for r in qs.iterator(): writer.writerow([r.record_type,r.name,r.reference,r.document_date,r.due_date,r.period,r.department,r.amount,r.paid_amount,r.outstanding,r.status])
         return response
+
+from collections import defaultdict
+from decimal import ROUND_HALF_UP
+
+from collections import defaultdict
+from decimal import ROUND_HALF_UP
+
+from collections import defaultdict
+from decimal import ROUND_HALF_UP
+
+class FinanceIntelligence(OrgFinanceView):
+    def _q2(self, val):
+        return Decimal(str(val or '0.00')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+    def _pct(self, part, total):
+        part_q = self._q2(part)
+        tot_q = self._q2(total)
+        if tot_q <= Decimal('0.00'):
+            return Decimal('0.00')
+        return ((part_q / tot_q) * Decimal('100')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+    def _margin_pct(self, rev, cost):
+        rev_q = self._q2(rev)
+        cost_q = self._q2(cost)
+        if rev_q <= Decimal('0.00'):
+            return None
+        return str((((rev_q - cost_q) / rev_q) * Decimal('100')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
+
+    def get(self, request):
+        org = self.get_org(request)
+        qs = list(FinanceRecord.objects.filter(organization=org).order_by('id'))
+        by_cat = defaultdict(list)
+        for r in qs:
+            amt = self._q2(r.amount)
+            if r.record_type != 'receivable' and amt > Decimal('0.00'):
+                by_cat[str(r.category or 'Uncategorised').strip()].append(amt)
+        anomalies, seen = [], defaultdict(int)
+        for r in qs:
+            if r.record_type == 'receivable':
+                continue
+            amt = self._q2(r.amount)
+            cat = str(r.category or 'Uncategorised').strip()
+            ref = str(r.reference or '').strip().lower()
+            vals = by_cat.get(cat, [])
+            avg = (sum(vals, Decimal('0.00')) / Decimal(len(vals))).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP) if vals else Decimal('0.00')
+            reasons = []
+            if avg > Decimal('0.00') and amt >= (avg * Decimal('1.50')):
+                reasons.append(f'Amount {amt} is >= 1.50x category average {avg}')
+            k = (cat.lower(), amt, ref or str(r.document_date or ''))
+            seen[k] += 1
+            if seen[k] > 1:
+                reasons.append('Potential duplicate entry matching category, amount, and reference/date')
+            if reasons:
+                anomalies.append({'id': r.id, 'reference': r.reference, 'category': cat, 'amount': str(amt), 'category_average': str(avg), 'review_status': 'needs_review', 'reasons': reasons})
+        tot_out = Decimal('0.00')
+        cust_map = defaultdict(lambda: {'outstanding': Decimal('0.00'), 'invoice_count': 0})
+        sup_out = Decimal('0.00')
+        sup_map = defaultdict(lambda: {'outstanding': Decimal('0.00'), 'bill_count': 0})
+        cat_map = defaultdict(lambda: {'revenue': Decimal('0.00'), 'cost': Decimal('0.00')})
+        dept_map = defaultdict(lambda: {'revenue': Decimal('0.00'), 'cost': Decimal('0.00')})
+        month_map = defaultdict(lambda: {'revenue': Decimal('0.00'), 'expense': Decimal('0.00')})
+        for r in qs:
+            amt = self._q2(r.amount)
+            paid = self._q2(r.paid_amount)
+            cat = str(r.category or 'Uncategorised').strip()
+            dept = str(r.department or 'General').strip()
+            m_key = str(r.period or (r.document_date.strftime('%Y-%m') if r.document_date else 'current'))
+            if r.record_type == 'receivable':
+                out = max(Decimal('0.00'), amt - paid)
+                tot_out += out
+                c = cust_map[str(r.name or 'Unknown Customer').strip()]
+                c['outstanding'] += out
+                c['invoice_count'] += 1
+                cat_map[cat]['revenue'] += amt
+                dept_map[dept]['revenue'] += amt
+                month_map[m_key]['revenue'] += amt
+            else:
+                if r.record_type == 'payable':
+                    out = max(Decimal('0.00'), amt - paid)
+                    sup_out += out
+                    sp = sup_map[str(r.name or 'Unknown Supplier').strip()]
+                    sp['outstanding'] += out
+                    sp['bill_count'] += 1
+                cat_map[cat]['cost'] += amt
+                dept_map[dept]['cost'] += amt
+                month_map[m_key]['expense'] += amt
+        customers = []
+        for k, v in sorted(cust_map.items(), key=lambda x: x[1]['outstanding'], reverse=True):
+            customers.append({'customer': k, 'outstanding': str(self._q2(v['outstanding'])), 'concentration_pct': str(self._pct(v['outstanding'], tot_out)), 'invoice_count': v['invoice_count']})
+        top2_ar = sum((self._q2(c['concentration_pct']) for c in customers[:2]), Decimal('0.00')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        suppliers = []
+        for k, v in sorted(sup_map.items(), key=lambda x: x[1]['outstanding'], reverse=True):
+            suppliers.append({'supplier': k, 'outstanding': str(self._q2(v['outstanding'])), 'concentration_pct': str(self._pct(v['outstanding'], sup_out)), 'bill_count': v['bill_count']})
+        top2_ap = sum((self._q2(sp['concentration_pct']) for sp in suppliers[:2]), Decimal('0.00')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        categories = []
+        for k, v in sorted(cat_map.items()):
+            net = self._q2(v['revenue'] - v['cost'])
+            categories.append({'category': k, 'revenue': str(self._q2(v['revenue'])), 'cost': str(self._q2(v['cost'])), 'net_contribution': str(net), 'margin_pct': self._margin_pct(v['revenue'], v['cost'])})
+        departments = []
+        for k, v in sorted(dept_map.items()):
+            net = self._q2(v['revenue'] - v['cost'])
+            departments.append({'department': k, 'revenue': str(self._q2(v['revenue'])), 'cost': str(self._q2(v['cost'])), 'net_contribution': str(net), 'margin_pct': self._margin_pct(v['revenue'], v['cost'])})
+        m_keys = sorted(month_map.keys())[-3:]
+        p_rev = (sum((month_map[k]['revenue'] for k in m_keys), Decimal('0.00')) / Decimal(len(m_keys))).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP) if m_keys else Decimal('0.00')
+        p_exp = (sum((month_map[k]['expense'] for k in m_keys), Decimal('0.00')) / Decimal(len(m_keys))).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP) if m_keys else Decimal('0.00')
+        return Response({'organization_id': org.id, 'anomalies': anomalies, 'receivables_behaviour': {'total_outstanding': str(self._q2(tot_out)), 'top_two_concentration_pct': str(top2_ar), 'high_concentration_risk': top2_ar >= Decimal('60.00'), 'customers': customers}, 'supplier_planning': {'total_outstanding': str(self._q2(sup_out)), 'top_two_concentration_pct': str(top2_ap), 'high_concentration_risk': top2_ap >= Decimal('60.00'), 'suppliers': suppliers}, 'rolling_forecast': {'window_months': len(m_keys), 'projected_revenue': str(p_rev), 'projected_expense': str(p_exp), 'projected_net': str(self._q2(p_rev - p_exp)), 'method': 'simple_rolling_average'}, 'category_profitability': categories, 'department_contribution': departments})
