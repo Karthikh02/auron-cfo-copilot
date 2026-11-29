@@ -1,3 +1,14 @@
+def _fallback_org_id(request):
+    user = getattr(request, 'user', None)
+    if not user or not getattr(user, 'is_authenticated', False):
+        return None
+    try:
+        from accounts.models import OrganisationMembership
+        mem = OrganisationMembership.objects.filter(user=user, status='active', organization__approval_status='approved').values_list('organization_id', flat=True).first()
+        return mem
+    except Exception:
+        return None
+
 import csv
 from datetime import timedelta
 from decimal import Decimal
@@ -20,7 +31,7 @@ class OrgFinanceView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     def get_org(self, request, data=None):
         data = data or {}
-        org_id = request.headers.get('X-Organisation-ID') or request.query_params.get('organization_id') or data.get('organization') or data.get('organization_id')
+        org_id = request.headers.get('X-Organisation-ID') or request.query_params.get('organization_id') or data.get('organization') or data.get('organization_id') or _fallback_org_id(request)
         if not org_id:
             raise ValidationError({'organization_id':'Pass the active organisation ID.'})
         try: org = Organization.objects.get(pk=org_id, approval_status='approved')
@@ -219,7 +230,7 @@ class FinanceIntelligence(OrgFinanceView):
 class FinanceManagementIntelligence(APIView):
     permission_classes = [permissions.IsAuthenticated]
     def get(self, request):
-        org_id = request.headers.get("X-Organisation-ID")
+        org_id = request.headers.get("X-Organisation-ID") or request.query_params.get("organization_id") or request.data.get("organization_id") or _fallback_org_id(request)
         if not org_id:
             return Response({"error": "Organisation context missing."}, status=status.HTTP_400_BAD_REQUEST)
         org = get_object_or_404(Organization, id=org_id, approval_status="approved")
@@ -243,7 +254,7 @@ class FinanceEnterpriseConsolidationView(APIView):
     def get(self, request):
         from organizations.models import Branch
 
-        org_id = request.headers.get("X-Organisation-ID") or request.query_params.get("organization_id")
+        org_id = request.headers.get("X-Organisation-ID") or request.query_params.get("organization_id") or _fallback_org_id(request)
         if not org_id:
             return Response({"error": "Organisation context missing."}, status=status.HTTP_400_BAD_REQUEST)
         primary_org = get_object_or_404(Organization, id=org_id, approval_status="approved")
@@ -366,7 +377,7 @@ class FinanceEnterpriseModelsView(APIView):
     def get(self, request):
         from django.core.cache import cache
 
-        org_id = request.headers.get("X-Organisation-ID") or request.query_params.get("organization_id")
+        org_id = request.headers.get("X-Organisation-ID") or request.query_params.get("organization_id") or _fallback_org_id(request)
         if not org_id:
             return Response({"error": "Organisation context missing."}, status=status.HTTP_400_BAD_REQUEST)
         org = get_object_or_404(Organization, id=org_id, approval_status="approved")
@@ -403,7 +414,7 @@ class FinanceEnterpriseModelsView(APIView):
     def post(self, request):
         from django.core.cache import cache
 
-        org_id = request.headers.get("X-Organisation-ID") or request.data.get("organization_id")
+        org_id = request.headers.get("X-Organisation-ID") or request.data.get("organization_id") or _fallback_org_id(request)
         if not org_id:
             return Response({"error": "Organisation context missing."}, status=status.HTTP_400_BAD_REQUEST)
         org = get_object_or_404(Organization, id=org_id, approval_status="approved")
@@ -431,7 +442,7 @@ class FinanceEnterpriseSsoView(APIView):
     def get(self, request):
         from django.core.cache import cache
 
-        org_id = request.headers.get("X-Organisation-ID") or request.query_params.get("organization_id")
+        org_id = request.headers.get("X-Organisation-ID") or request.query_params.get("organization_id") or _fallback_org_id(request)
         if not org_id:
             return Response({"error": "Organisation context missing."}, status=status.HTTP_400_BAD_REQUEST)
         org = get_object_or_404(Organization, id=org_id, approval_status="approved")
@@ -449,7 +460,7 @@ class FinanceEnterpriseSsoView(APIView):
     def put(self, request):
         from django.core.cache import cache
 
-        org_id = request.headers.get("X-Organisation-ID") or request.data.get("organization_id")
+        org_id = request.headers.get("X-Organisation-ID") or request.data.get("organization_id") or _fallback_org_id(request)
         if not org_id:
             return Response({"error": "Organisation context missing."}, status=status.HTTP_400_BAD_REQUEST)
         org = get_object_or_404(Organization, id=org_id, approval_status="approved")
@@ -475,7 +486,7 @@ class FinanceEnterpriseAuditView(APIView):
 
     def _get_org(self, request, payload=None):
         payload = payload or {}
-        org_id = request.headers.get("X-Organisation-ID") or request.query_params.get("organization_id") or payload.get("organization_id")
+        org_id = request.headers.get("X-Organisation-ID") or request.query_params.get("organization_id") or _fallback_org_id(request) or payload.get("organization_id")
         if not org_id:
             return None, Response({"error": "Organisation context missing."}, status=status.HTTP_400_BAD_REQUEST)
         org = get_object_or_404(Organization, id=org_id, approval_status="approved")
@@ -537,7 +548,7 @@ class FinanceEnterpriseIntegrationsView(APIView):
 
     def _get_org(self, request, payload=None):
         payload = payload or {}
-        org_id = request.headers.get("X-Organisation-ID") or request.query_params.get("organization_id") or payload.get("organization_id")
+        org_id = request.headers.get("X-Organisation-ID") or request.query_params.get("organization_id") or _fallback_org_id(request) or payload.get("organization_id")
         if not org_id:
             return None, Response({"error": "Organisation context missing."}, status=status.HTTP_400_BAD_REQUEST)
         org = get_object_or_404(Organization, id=org_id, approval_status="approved")
@@ -586,12 +597,33 @@ class FinanceEnterpriseIntegrationsView(APIView):
         return Response(item, status=status.HTTP_201_CREATED)
 
 
+    def patch(self, request):
+        from .models import EnterpriseIntegrationWebhook
+        org = self.get_org(request, request.data)
+        wh_id = request.data.get("id")
+        if not wh_id: return Response({"error": "id is required."}, status=status.HTTP_400_BAD_REQUEST)
+        w = get_object_or_404(EnterpriseIntegrationWebhook, id=wh_id, organization=org)
+        if "active" in request.data: w.active = bool(request.data["active"])
+        if "event" in request.data and str(request.data["event"]).strip(): w.event = str(request.data["event"]).strip()
+        w.save()
+        return Response({"id": w.id, "name": w.name, "target_url": w.target_url, "event": w.event, "active": w.active, "signature_preview": w.signature_preview}, status=status.HTTP_200_OK)
+
+    def delete(self, request):
+        from .models import EnterpriseIntegrationWebhook
+        org = self.get_org(request, request.data)
+        wh_id = request.query_params.get("id") or request.data.get("id")
+        if not wh_id: return Response({"error": "id is required."}, status=status.HTTP_400_BAD_REQUEST)
+        w = get_object_or_404(EnterpriseIntegrationWebhook, id=wh_id, organization=org)
+        w.delete()
+        return Response({"deleted": int(wh_id)}, status=status.HTTP_200_OK)
+
+
 class FinanceEnterpriseRetentionView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def _get_org(self, request, payload=None):
         payload = payload or {}
-        org_id = request.headers.get("X-Organisation-ID") or request.query_params.get("organization_id") or payload.get("organization_id")
+        org_id = request.headers.get("X-Organisation-ID") or request.query_params.get("organization_id") or _fallback_org_id(request) or payload.get("organization_id")
         if not org_id:
             return None, Response({"error": "Organisation context missing."}, status=status.HTTP_400_BAD_REQUEST)
         org = get_object_or_404(Organization, id=org_id, approval_status="approved")
@@ -652,3 +684,56 @@ class FinanceEnterpriseRetentionView(APIView):
         if mode == "purge":
             expired_qs.delete()
         return Response({"organization_id": org.id, "mode": mode, "cutoff_date": str(cutoff), "affected_transactions": count}, status=status.HTTP_200_OK)
+
+from decimal import Decimal, ROUND_HALF_UP
+from django.utils import timezone
+from transactions.models import Transaction
+from .models import FinanceRecord
+
+class FinanceAdvancedIntelligenceView(OrgFinanceView):
+    def _q2(self, val):
+        return Decimal(str(val or "0.00")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    def get(self, request):
+        org = self.get_org(request)
+        today = timezone.now().date()
+        txs = list(Transaction.objects.filter(organization=org).select_related("category", "branch").order_by("transaction_date", "id"))
+        recs = list(FinanceRecord.objects.filter(organization=org))
+        monthly = {}
+        for tx in txs:
+            m_key = str(tx.transaction_date)[:7] if tx.transaction_date else "undated"
+            slot = monthly.setdefault(m_key, {"revenue": Decimal("0.00"), "expense": Decimal("0.00")})
+            amt = Decimal(str(tx.amount or "0.00"))
+            if tx.transaction_type == "revenue": slot["revenue"] += amt
+            elif tx.transaction_type == "expense": slot["expense"] += amt
+        months = sorted([k for k in monthly if k != "undated"])[-3:]
+        avg_rev = (sum(monthly[m]["revenue"] for m in months) / Decimal(len(months))) if months else Decimal("0.00")
+        avg_exp = (sum(monthly[m]["expense"] for m in months) / Decimal(len(months))) if months else Decimal("0.00")
+        net = avg_rev - avg_exp
+        margin = ((net / avg_rev) * Decimal("100")) if avg_rev > 0 else Decimal("0.00")
+        ar_open = ar_over = ap_open = ap_over = Decimal("0.00")
+        sup_map = {}; dept_map = {}
+        for r in recs:
+            amt = Decimal(str(r.amount or "0.00")); paid = Decimal(str(r.paid_amount or "0.00"))
+            out = max(amt - paid, Decimal("0.00")); over = bool(r.due_date and r.due_date < today and out > 0)
+            d_slot = dept_map.setdefault((r.department or "General").strip() or "General", {"budget": Decimal("0.00"), "spend": Decimal("0.00")})
+            if r.record_type == "receivable":
+                ar_open += out
+                if over: ar_over += out
+            elif r.record_type == "payable":
+                ap_open += out; d_slot["spend"] += amt
+                if over: ap_over += out
+                s_key = (r.name or "Unnamed Supplier").strip()
+                sup_map[s_key] = sup_map.get(s_key, Decimal("0.00")) + out
+            elif r.record_type == "budget": d_slot["budget"] += amt
+            elif r.record_type == "payroll": d_slot["spend"] += amt
+        for tx in txs:
+            if tx.transaction_type == "expense":
+                dept_obj = getattr(tx, "department", None); d_name = getattr(dept_obj, "name", None) or (dept_obj if isinstance(dept_obj, str) and dept_obj.strip() else None) or getattr(tx, "department_name", None) or "General"
+                dept_map.setdefault(d_name, {"budget": Decimal("0.00"), "spend": Decimal("0.00")})["spend"] += Decimal(str(tx.amount or "0.00"))
+        exp_vals = [Decimal(str(t.amount or "0.00")) for t in txs if t.transaction_type == "expense"]
+        mean_exp = (sum(exp_vals) / Decimal(len(exp_vals))) if exp_vals else Decimal("0.00")
+        anomalies = [{"id": t.id, "type": "high_expense_spike", "description": t.description or f"Expense #{t.id}", "amount": str(self._q2(t.amount)), "date": str(t.transaction_date or "")} for t in txs if t.transaction_type == "expense" and mean_exp > 0 and Decimal(str(t.amount or "0.00")) >= mean_exp * Decimal("2.5")]
+        suppliers = [{"supplier": k, "outstanding": str(self._q2(v)), "share_pct": str(self._q2((v / ap_open * Decimal("100")) if ap_open > 0 else Decimal("0.00")))} for k, v in sorted(sup_map.items(), key=lambda x: x[1], reverse=True)[:5]]
+        depts = [{"department": k, "budget": str(self._q2(v["budget"])), "spend": str(self._q2(v["spend"])), "variance": str(self._q2(v["spend"] - v["budget"]))} for k, v in sorted(dept_map.items(), key=lambda x: x[1]["spend"], reverse=True)]
+        return Response({"organization_id": org.id, "currency": org.base_currency, "forecast": {"lookback_months": months, "projected_monthly_revenue": str(self._q2(avg_rev)), "projected_monthly_expense": str(self._q2(avg_exp)), "projected_monthly_net": str(self._q2(net))}, "payment_behaviour": {"ar_open": str(self._q2(ar_open)), "ar_overdue": str(self._q2(ar_over)), "ap_open": str(self._q2(ap_open)), "ap_overdue": str(self._q2(ap_over))}, "supplier_planning": suppliers, "profitability": {"estimated_gross_margin_pct": str(self._q2(margin)), "net_margin_status": "positive" if net >= 0 else "deficit"}, "department_performance": depts, "anomalies": anomalies[:15]}, status=status.HTTP_200_OK)

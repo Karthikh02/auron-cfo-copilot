@@ -8,6 +8,7 @@ FinanceEnterpriseIntegrationsView = getattr(v, "FinanceEnterpriseIntegrationsVie
 FinanceEnterpriseModelsView = getattr(v, "FinanceEnterpriseModelsView", None)
 FinanceEnterpriseRetentionView = getattr(v, "FinanceEnterpriseRetentionView", None)
 FinanceEnterpriseSsoView = getattr(v, "FinanceEnterpriseSsoView", None)
+FinanceAdvancedIntelligenceView = getattr(v, "FinanceAdvancedIntelligenceView", None)
 FinanceIntelligence = getattr(v, "FinanceIntelligence", None)
 FinanceManagementIntelligence = getattr(v, "FinanceManagementIntelligence", None)
 FinanceRecordDetail = getattr(v, "FinanceRecordDetail", None)
@@ -26,6 +27,7 @@ urlpatterns = [
     path('reports/export/', FinanceReport.as_view(), name='finance-report-export'),
 ]
 urlpatterns += [
+    path("advanced-intelligence/", FinanceAdvancedIntelligenceView.as_view(), name="finance-advanced-intelligence"),
     path("management-intelligence/", FinanceManagementIntelligence.as_view() if hasattr(FinanceManagementIntelligence, "as_view") else FinanceManagementIntelligence, name="finance-management-intelligence"),
 ]
 urlpatterns += [

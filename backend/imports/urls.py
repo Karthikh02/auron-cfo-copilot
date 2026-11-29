@@ -21,3 +21,6 @@ urlpatterns = [
         name="financial-import-list"
     ),
 ]
+
+from imports.phase2_views import IntegrationConnectionListCreateView, IntegrationSyncTriggerView, IntegrationWebhookView
+urlpatterns+=[path('connections/',IntegrationConnectionListCreateView.as_view(),name='integration-connections'),path('connections/<uuid:connection_id>/sync/',IntegrationSyncTriggerView.as_view(),name='integration-connection-sync'),path('webhooks/<str:provider_name>/',IntegrationWebhookView.as_view(),name='integration-webhook')]

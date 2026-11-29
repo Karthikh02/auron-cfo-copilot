@@ -1,8 +1,8 @@
 
 import React, { useEffect, useState } from "react";
+import { apiRequest } from "../auth/AuthService";
 import "./SuperAdminDashboard.css";
 
-const API_URL = "http://localhost:8000/api";
 
 function SuperAdminDashboard() {
   const [organizations, setOrganizations] = useState([]);
@@ -13,18 +13,7 @@ function SuperAdminDashboard() {
     try {
       setLoading(true);
 
-      const response = await fetch(
-        `${API_URL}/organizations/pending/`,
-        {
-          credentials: "include",
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error("Failed to fetch organizations");
-      }
-
-      const data = await response.json();
+      const data = await apiRequest("/organizations/pending/");
 
       setOrganizations(Array.isArray(data) ? data : data.results || []);
     } catch (error) {
@@ -48,23 +37,12 @@ function SuperAdminDashboard() {
     if (!confirmAction) return;
 
     try {
-      const response = await fetch(
-        `${API_URL}/organizations/${id}/approval/`,
-        {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          credentials: "include",
-          body: JSON.stringify({
-            approval_status: status,
-          }),
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error("Status update failed");
-      }
+      await apiRequest(`/organizations/${id}/approval/`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          approval_status: status,
+        }),
+      });
 
       alert(`Organization ${status} successfully`);
       fetchOrganizations();

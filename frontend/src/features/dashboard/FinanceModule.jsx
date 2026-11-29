@@ -1,3 +1,4 @@
+import AdvancedIntelligencePanel from "./AdvancedIntelligencePanel";
 import ManagementIntelligencePanel from "./ManagementIntelligencePanel";
 import EnterprisePanel from "./EnterprisePanel";
 import AIQuotaBox, { useQuota } from "./AIQuotaBox";
@@ -411,11 +412,18 @@ function exportCSV(filename, headers, rows) {
 }
 
 function Overview({ user }) {
-  const { transactions, accounts, openingBalances, analytics, loading, error, refreshKey, refresh } = useFinanceSnapshot(user);
+  const { organizationId, transactions, accounts, openingBalances, analytics, loading, error, refreshKey, refresh } = useFinanceSnapshot(user);
+  const [opsAnalytics, setOpsAnalytics] = useState(null);
+  useEffect(() => { let active = true; const q = organizationId ? `?organization_id=${encodeURIComponent(organizationId)}` : ""; apiRequest(`/finance/analytics/${q}`).then((d) => { if (active && d) setOpsAnalytics(d); }).catch(() => {}); return () => { active = false; }; }, [organizationId, refreshKey]);
+  const receivablesVal = opsAnalytics?.receivables != null ? Number(opsAnalytics.receivables) : null;
+  const payablesVal = opsAnalytics?.payables != null ? Number(opsAnalytics.payables) : null;
+  const budgetVal = opsAnalytics?.budget != null ? Number(opsAnalytics.budget) : null;
   const currency = user?.organizations?.[0]?.base_currency || accounts[0]?.currency || "INR";
   const currencyTransactions = transactions.filter((item) => (item.currency || currency) === currency);
   const revenue = currencyTransactions.filter((item) => item.transaction_type === "revenue").reduce((sum, item) => sum + Number(item.amount || 0), 0);
   const expenses = currencyTransactions.filter((item) => item.transaction_type === "expense").reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const actualExpVal = opsAnalytics?.actual_expenses != null ? Number(opsAnalytics.actual_expenses) : expenses;
+  const budgetUtilPct = budgetVal && budgetVal > 0 ? (actualExpVal / budgetVal) * 100 : null;
   const activeAccounts = accounts.filter((account) => account.is_active && account.currency === currency);
   const balances = activeAccounts.map((account) => accountBalance(account, openingBalances, transactions));
   const hasCompleteBalances = activeAccounts.length > 0 && balances.every((value) => value !== null);
@@ -433,10 +441,10 @@ function Overview({ user }) {
         <Stat label="Total revenue" value={loading ? "Loading..." : money(revenue, currency)} note="From saved revenue transactions" />
         <Stat label="Operating expenses" value={loading ? "Loading..." : money(expenses, currency)} note="From saved expense transactions" />
         <Stat label="Net transaction movement" value={loading ? "Loading..." : money(revenue - expenses, currency)} note="Revenue less expenses · selected currency" />
-        <Stat label="Receivables" value="Not connected" note="No receivables API/model in current backend" />
-        <Stat label="Payables" value="Not connected" note="No payables API/model in current backend" />
+        <Stat label="Receivables" value={loading && receivablesVal === null ? "Loading..." : receivablesVal === null ? "Not available" : money(receivablesVal, currency)} note="Open receivables from Finance records" />
+        <Stat label="Payables" value={loading && payablesVal === null ? "Loading..." : payablesVal === null ? "Not available" : money(payablesVal, currency)} note="Open payables from Finance records" />
         <Stat label="Payroll" value={payrollRatio == null ? "Not available" : `${Number(payrollRatio).toFixed(2)}%`} note="Data Engineer payroll-to-revenue ratio" />
-        <Stat label="Budget utilisation" value="Not connected" note="No budget API/model in current backend" />
+        <Stat label="Budget utilisation" value={budgetUtilPct == null ? (budgetVal === 0 ? "No budget set" : "Not available") : `${budgetUtilPct.toFixed(1)}%`} note={budgetVal && budgetVal > 0 ? `Actual vs ${money(budgetVal, currency)} monthly budget` : "Add a budget record in Finance records"} />
       </div>
 
       <div className="fm-two-col">
@@ -1438,6 +1446,7 @@ function Health({ user }) {
         <Stat label="Transaction count" value={loading ? "Loading..." : transactions.length} note="Saved organisation transactions" />
         <Stat label="Cash runway" value="Not calculated" note="Dated cash-burn history and obligations required" />
       </div>
+      <AdvancedIntelligencePanel orgId={getOrganizationId(user) || organizationId || ""} />
       <ManagementIntelligencePanel organizationId={getOrganizationId(user)} money={money} currency={currency} refreshKey={refreshKey} Panel={Panel} Stat={Stat} />
       <EnterprisePanel organizationId={getOrganizationId(user)} money={money} currency={currency} refreshKey={refreshKey} Panel={Panel} Stat={Stat} />
       <Panel title="Indicator coverage">

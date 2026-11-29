@@ -2,9 +2,9 @@
 // import { useLocation, useNavigate } from "react-router-dom";
 // import { useEffect, useRef, useState } from "react";
 // import MainLayout from "../../components/layout/MainLayout";
+import { apiRequest } from "../auth/AuthService";
 
-// const API_URL = "http://localhost:8000/api";
-
+// 
 // function OrganizationProfile() {
 //   const location = useLocation();
 //   const navigate = useNavigate();
@@ -729,7 +729,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import MainLayout from "../../components/layout/MainLayout";
 
-const API_URL = "http://localhost:8000/api";
 
 function buildInitialProfile(organization, user) {
   return {
@@ -890,43 +889,10 @@ function OrganizationProfile() {
           };
 
     try {
-      const response = await fetch(`${API_URL}/organizations/profile/`, {
+      const data = await apiRequest("/organizations/profile/", {
         method: "PATCH",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRFToken": getCSRFToken(),
-        },
         body: JSON.stringify(payload),
       });
-
-      const responseText = await response.text();
-      let data = {};
-
-      try {
-        data = responseText ? JSON.parse(responseText) : {};
-      } catch {
-        throw new Error(`Invalid server response. HTTP Status: ${response.status}`);
-      }
-
-      if (!response.ok) {
-        const errorMessage =
-          data.detail ||
-          data.message ||
-          Object.entries(data)
-            .map(([field, errors]) => {
-              const text = Array.isArray(errors)
-                ? errors.join(", ")
-                : typeof errors === "string"
-                  ? errors
-                  : JSON.stringify(errors);
-              return `${field}: ${text}`;
-            })
-            .join("\n") ||
-          "Unable to save changes.";
-
-        throw new Error(errorMessage);
-      }
 
       const updatedData = {
         ...profileData,
@@ -1007,34 +973,13 @@ function OrganizationProfile() {
       const formData = new FormData();
       formData.append("logo", selectedFile);
 
-      const response = await fetch(
-        `${API_URL}/organizations/upload-logo/?organization_id=${organizationId}`,
+      const data = await apiRequest(
+        `/organizations/upload-logo/?organization_id=${organizationId}`,
         {
           method: "POST",
-          credentials: "include",
-          headers: {
-            "X-CSRFToken": getCSRFToken(),
-          },
           body: formData,
         }
       );
-
-      const responseText = await response.text();
-      let data;
-
-      try {
-        data = JSON.parse(responseText);
-      } catch {
-        throw new Error(
-          `Server returned non-JSON response. HTTP Status: ${response.status}.`
-        );
-      }
-
-      if (!response.ok) {
-        throw new Error(
-          data.error || data.detail || data.logo?.[0] || "Logo upload failed."
-        );
-      }
 
       setOrganizationLogo(data.logo);
       setSelectedFile(null);
