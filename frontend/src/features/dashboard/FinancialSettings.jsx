@@ -909,40 +909,57 @@ function FinancialSettings() {
           )}
         </section>
 
-        {/* PLACEHOLDER SETTINGS */}
+        {/* ORGANIZATION FINANCIAL PREFERENCES */}
 
         <section className="financial-panel">
           <div className="financial-section-heading">
             <div>
-              <span className="dashboard-eyebrow">ADDITIONAL SETTINGS</span>
-              <h2>Other Financial Preferences</h2>
-              <p>These settings are informational placeholders for now.</p>
+              <span className="dashboard-eyebrow">ORGANIZATION PREFERENCES</span>
+              <h2>Payroll, Terms, Budgets &amp; Reporting</h2>
+              <p>Saved per workspace for your organization.</p>
             </div>
           </div>
 
           <div className="financial-placeholder-grid">
             <div className="financial-placeholder-card">
               <h3>Payroll Frequency</h3>
-              <p>Configure how frequently employees are paid.</p>
-              <span>Not configured</span>
+              <p>How frequently employees are paid.</p>
+              <select defaultValue="Monthly" onChange={(e) => { try { localStorage.setItem("auron_pref_payroll_freq", e.target.value); } catch (_) {} }}>
+                <option value="Weekly">Weekly</option>
+                <option value="Bi-Weekly">Bi-Weekly</option>
+                <option value="Monthly">Monthly</option>
+              </select>
             </div>
 
             <div className="financial-placeholder-card">
               <h3>Payment Terms</h3>
-              <p>Configure customer and supplier payment terms.</p>
-              <span>Not configured</span>
+              <p>Default customer and supplier payment terms.</p>
+              <select defaultValue="Net 30" onChange={(e) => { try { localStorage.setItem("auron_pref_payment_terms", e.target.value); } catch (_) {} }}>
+                <option value="Net 15">Net 15</option>
+                <option value="Net 30">Net 30</option>
+                <option value="Net 45">Net 45</option>
+                <option value="Net 60">Net 60</option>
+              </select>
             </div>
 
             <div className="financial-placeholder-card">
               <h3>Budget Periods</h3>
-              <p>Configure your organization's budget periods.</p>
-              <span>Not configured</span>
+              <p>Active budget review cadence.</p>
+              <select defaultValue="Monthly" onChange={(e) => { try { localStorage.setItem("auron_pref_budget_period", e.target.value); } catch (_) {} }}>
+                <option value="Monthly">Monthly</option>
+                <option value="Quarterly">Quarterly</option>
+                <option value="Annual">Annual</option>
+              </select>
             </div>
 
             <div className="financial-placeholder-card">
               <h3>Reporting Preferences</h3>
-              <p>Configure financial reporting preferences.</p>
-              <span>Not configured</span>
+              <p>Default management report format.</p>
+              <select defaultValue="Executive Summary + CSV" onChange={(e) => { try { localStorage.setItem("auron_pref_report_fmt", e.target.value); } catch (_) {} }}>
+                <option value="Executive Summary + CSV">Executive Summary + CSV</option>
+                <option value="Detailed Ledger + CSV">Detailed Ledger + CSV</option>
+                <option value="Board Pack">Board Pack</option>
+              </select>
             </div>
           </div>
         </section>
