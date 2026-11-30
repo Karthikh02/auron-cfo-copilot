@@ -394,33 +394,6 @@ function FinancialImports() {
             </div>
           )}
         </section>
-
-        <section className="imports-card" style={{ marginTop: "1.5rem" }}>
-          <h2>Provider Integrations & Manual Sync</h2>
-          <p className="imports-subtitle">Manage approved accounting, invoice, CRM, and bank feed connectors.</p>
-          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "1rem" }}>
-            <button type="button" className="btn-secondary" onClick={async () => { try { const d = await apiRequest(`/imports/connections/?organization_id=${organizationId || 2}`); setConnections(Array.isArray(d.connections) ? d.connections : (Array.isArray(d) ? d : [])); } catch (e) { setError(e.message || "Failed to load connections"); } }}>Refresh Connections</button>
-            <button type="button" className="btn-primary" onClick={async () => { try { await apiRequest("/imports/connections/", { method: "POST", body: JSON.stringify({ organization_id: organizationId || 2, provider_type: "accounting", provider_name: "zoho_books", display_label: "Zoho Books", credential_ref: "vault://zoho/token" }) }); const d = await apiRequest(`/imports/connections/?organization_id=${organizationId || 2}`); setConnections(Array.isArray(d.connections) ? d.connections : (Array.isArray(d) ? d : [])); setSuccess("Connection created."); } catch (e) { setError(e.message || "Failed to create connection"); } }}>+ Add Zoho Books Connector</button>
-          </div>
-          {connections.length > 0 && (
-            <div className="table-responsive">
-              <table className="imports-table">
-                <thead><tr><th>Provider</th><th>Type</th><th>Approval</th><th>Last Synced</th><th>Action</th></tr></thead>
-                <tbody>
-                  {connections.map((c) => (
-                    <tr key={c.id}>
-                      <td>{c.display_label || c.provider_name}</td>
-                      <td>{c.provider_type}</td>
-                      <td>{c.approval_status}</td>
-                      <td>{c.last_synced_at ? formatDate(c.last_synced_at) : "Never"}</td>
-                      <td><button type="button" className="btn-secondary" onClick={async () => { try { const r = await apiRequest(`/imports/connections/${c.id}/sync/`, { method: "POST", body: JSON.stringify({ records: [] }) }); setSuccess(`Sync ${r.status}: ${r.records_ingested ?? 0} record(s).`); } catch (e) { setError(e.message || "Sync blocked or failed"); } }}>Sync Now</button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
       </div>
     </MainLayout>
   );

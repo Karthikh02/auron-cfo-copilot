@@ -5,6 +5,8 @@ import MainLayout from "../../components/layout/MainLayout";
 import { apiRequest } from "../auth/AuthService";
 
 function Transactions() {
+  const [connections, setConnections] = useState([]);
+  const [syncingId, setSyncingId] = useState(null);
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -40,6 +42,25 @@ function Transactions() {
   // Convert API response into array
   const getList = (data) => {
     return Array.isArray(data) ? data : data?.results || [];
+  };
+
+  const getOrganizationId = () => {
+    const firstOrg = Array.isArray(user?.organizations) ? user.organizations[0] : null;
+    return user?.organization_id || user?.organisation_id || firstOrg?.organization_id || firstOrg?.id || localStorage.getItem("organization_id") || "2";
+  };
+
+  const formatConnectorDate = (val) => {
+    if (!val) return "Never";
+    const d = new Date(val);
+    return Number.isNaN(d.getTime()) ? String(val) : d.toLocaleString("en-GB");
+  };
+
+  const fetchConnections = async () => {
+    const orgId = String(getOrganizationId());
+    const data = await apiRequest(`/imports/connections/?organization_id=${encodeURIComponent(orgId)}`, { headers: { "X-Organisation-ID": orgId } });
+    const list = getList(data);
+    setConnections(list);
+    return list;
   };
 
   // Fetch transactions
@@ -579,6 +600,33 @@ function Transactions() {
             </div>
           </form>
         </section>
+
+        <section className="imports-card" style={{ marginTop: "1.5rem" }}>
+  <h2>Provider Integrations & Manual Sync</h2>
+  <p className="imports-subtitle">Manage approved accounting, invoice, CRM, and bank feed connectors.</p>
+  <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "1rem" }}>
+    <button type="button" className="btn-secondary" onClick={async () => { try { const org = getOrganizationId(); const d = await apiRequest(`/imports/connections/?organization_id=${encodeURIComponent(org)}`, { headers: { "X-Organisation-ID": String(org) } }); setConnections(Array.isArray(d.connections) ? d.connections : (Array.isArray(d) ? d : [])); setSuccess("Connections refreshed."); } catch (e) { setError(e.message || "Failed to load connections"); } }}>Refresh Connections</button>
+    <button type="button" className="btn-primary" onClick={async () => { try { const org = getOrganizationId(); localStorage.setItem("organization_id", String(org)); await apiRequest("/imports/connections/", { method: "POST", headers: { "X-Organisation-ID": String(org) }, body: JSON.stringify({ organization_id: Number(org) || org, provider_type: "accounting", provider_name: "zoho_books", display_label: "Zoho Books", credential_ref: "vault://zoho/token" }) }); const d = await apiRequest(`/imports/connections/?organization_id=${encodeURIComponent(org)}`, { headers: { "X-Organisation-ID": String(org) } }); setConnections(Array.isArray(d.connections) ? d.connections : (Array.isArray(d) ? d : [])); setSuccess("Connection created."); } catch (e) { setError(e.message || "Failed to create connection"); } }}>+ Add Zoho Books Connector</button>
+  </div>
+  {connections.length > 0 && (
+    <div className="table-responsive">
+      <table className="imports-table">
+        <thead><tr><th>Provider</th><th>Type</th><th>Approval</th><th>Last Synced</th><th>Action</th></tr></thead>
+        <tbody>
+          {connections.map((c) => (
+            <tr key={c.id}>
+              <td>{c.display_label || c.provider_name}</td>
+              <td>{c.provider_type}</td>
+              <td>{c.approval_status}</td>
+              <td>{c.last_synced_at ? formatConnectorDate(c.last_synced_at) : "Never"}</td>
+              <td><button type="button" className="btn-secondary" disabled={syncingId === c.id} onClick={async () => { setSyncingId(c.id); try { const org = getOrganizationId(); const r = await apiRequest(`/imports/connections/${c.id}/sync/`, { method: "POST", headers: { "X-Organisation-ID": String(org) }, body: JSON.stringify({ records: [] }) }); await Promise.all([fetchConnections(), fetchTransactions()]); setSuccess(`Sync ${r.status}: ${r.records_ingested ?? 0} record(s).`); } catch (e) { setError(e.message || "Sync blocked or failed"); } finally { setSyncingId(null); } }}>{syncingId === c.id ? "Syncing..." : "Sync Now"}</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+</section>
 
         {/* TRANSACTION LIST */}
 

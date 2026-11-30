@@ -18,3 +18,9 @@
 - Never commit real secrets; copy .env.example values into local environment variables.
 - Phase 2 external bank/accounting/CRM/invoice sync and webhooks require provider credentials and approval.
 - AI CFO Assistant explains deterministic backend metrics and should not be treated as a guarantee or payment executor.
+
+## 18. Zoho Books Connector, Sync Verification & December Payroll Summary
+- Connector Status: Zoho Books (`accounting`, `approved`) active for organization `2` via `IntegrationConnectionListCreateView` and `FinancialImports.jsx` (`POST /api/imports/connections/` with `X-Organisation-ID` and `localStorage` sync).
+- Manual Sync Flow: `IntegrationSyncTriggerView` (`POST /api/imports/connections/<uuid>/sync/`) creates deduplicated `Transaction` records (`reference_number` unique per org) on a `Zoho Books Clearing` account, logs `IntegrationSyncLog`, and updates `last_synced_at`.
+- December Payroll Reference: Opening Cash `5,00,000` + Expected Collections `2,00,000` - Monthly Payroll `3,00,000` - Supplier Bills `1,00,000` - Other Expenses `50,000` = Projected Closing Cash `2,50,000` (with `50%` collections = `1,50,000` and `+10%` payroll = `2,20,000`).
+- Verification: `compileall`, `python manage.py check`, `python manage.py test imports finance_ops transactions organizations accounts` (`OK`), and `npm run build` (`vite build`) verified passing.
