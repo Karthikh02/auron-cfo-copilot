@@ -137,6 +137,7 @@ class AIQuota(models.Model):
     plan = models.CharField(max_length=20, default='free')
     questions_used = models.PositiveIntegerField(default=0)
     question_limit = models.PositiveIntegerField(default=10)
+    free_reset_at = models.DateTimeField(null=True, blank=True)
     subscription_expiry = models.DateTimeField(null=True, blank=True)
     razorpay_payment_id = models.CharField(max_length=120, null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)

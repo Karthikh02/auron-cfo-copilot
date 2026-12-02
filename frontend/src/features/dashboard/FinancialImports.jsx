@@ -20,6 +20,7 @@ function FinancialImports() {
   const [success, setSuccess] = useState("");
   const [previewRows, setPreviewRows] = useState([]);
   const [historySearch, setHistorySearch] = useState("");
+  const [showImportErrors, setShowImportErrors] = useState(false);
   const [connections, setConnections] = useState([]);
 
   useEffect(() => {
@@ -166,6 +167,8 @@ function FinancialImports() {
 
     return new Date(dateValue).toLocaleString();
   };
+
+  const importsWithErrors = imports.filter((item) => item.error_message);
 
   if (!user) return null;
 
@@ -374,23 +377,41 @@ function FinancialImports() {
             </div>
           )}
 
-          {imports.some((item) => item.error_message) && (
-            <div className="import-errors-list">
+          {importsWithErrors.length > 0 && (
+            <div className="import-errors-toggle-row">
+              <button
+                type="button"
+                className="import-errors-toggle"
+                aria-expanded={showImportErrors}
+                aria-controls="financial-import-errors"
+                onClick={() => setShowImportErrors((visible) => !visible)}
+              >
+                {showImportErrors
+                  ? `Hide import errors (${importsWithErrors.length})`
+                  : `Show all import errors (${importsWithErrors.length})`}
+              </button>
+            </div>
+          )}
+
+          {importsWithErrors.length > 0 && (
+            <div
+              className="import-errors-list"
+              id="financial-import-errors"
+              hidden={!showImportErrors}
+            >
               <h3>Import Error Details</h3>
 
-              {imports
-                .filter((item) => item.error_message)
-                .map((item) => (
-                  <div key={item.id} className="import-error-item">
-                    <strong>
-                      {item.file
-                        ? item.file.split("/").pop()
-                        : `Import #${item.id}`}
-                    </strong>
+              {importsWithErrors.map((item) => (
+                <div key={item.id} className="import-error-item">
+                  <strong>
+                    {item.file
+                      ? item.file.split("/").pop()
+                      : `Import #${item.id}`}
+                  </strong>
 
-                    <p>{item.error_message}</p>
-                  </div>
-                ))}
+                  <p>{item.error_message}</p>
+                </div>
+              ))}
             </div>
           )}
         </section>

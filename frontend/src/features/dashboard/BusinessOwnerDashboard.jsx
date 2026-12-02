@@ -16,10 +16,12 @@ function BusinessOwnerDashboard() {
     openingBalances: [],
     departments: [],
     categories: [],
+    cashMovement: [],
   });
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [trendError, setTrendError] = useState("");
 
   // Convert API response into a list.
   const getList = (data) => {
@@ -30,22 +32,61 @@ function BusinessOwnerDashboard() {
   const fetchDashboardData = async () => {
     setLoading(true);
     setError("");
+    setTrendError("");
 
     try {
+      const organizationId =
+        organization?.organization_id ??
+        organization?.organization?.id ??
+        organization?.id ??
+        user?.organization_id ??
+        user?.organization?.id;
+      const trendRequest = organizationId
+        ? apiRequest(
+            `/transactions/analytics/?organization_id=${encodeURIComponent(
+              organizationId
+            )}&period=monthly&horizon_days=30`
+          )
+            .then((data) => ({ data }))
+            .catch((requestError) => ({ error: requestError }))
+        : Promise.resolve({
+            error: new Error("Organization ID is not available."),
+          });
+      const dashboardRequest = Promise.all([
+        apiRequest("/organizations/cash-accounts/"),
+        apiRequest("/organizations/bank-accounts/"),
+        apiRequest("/organizations/opening-balances/"),
+        apiRequest("/organizations/departments/"),
+        apiRequest("/organizations/categories/"),
+      ])
+        .then((data) => ({ data }))
+        .catch((requestError) => ({ error: requestError }));
+      const [dashboardResult, trendResult] = await Promise.all([
+        dashboardRequest,
+        trendRequest,
+      ]);
+
+      const cashMovement = Array.isArray(trendResult.data?.cash_movement)
+        ? trendResult.data.cash_movement.slice(-6)
+        : [];
+      if (trendResult.error) {
+        setTrendError(
+          trendResult.error.message || "Unable to load financial trends."
+        );
+      }
+
+      if (dashboardResult.error) {
+        setDashboardData((current) => ({ ...current, cashMovement }));
+        throw dashboardResult.error;
+      }
+
       const [
         cashData,
         bankData,
         openingBalanceData,
         departmentData,
         categoryData,
-      ] = await Promise.all([
-        apiRequest("/organizations/cash-accounts/"),
-        apiRequest("/organizations/bank-accounts/"),
-        apiRequest("/organizations/opening-balances/"),
-        apiRequest("/organizations/departments/"),
-        apiRequest("/organizations/categories/"),
-      ]);
-
+      ] = dashboardResult.data;
       const cashAccounts = getList(cashData);
       const bankAccounts = getList(bankData);
 
@@ -54,6 +95,7 @@ function BusinessOwnerDashboard() {
         openingBalances: getList(openingBalanceData),
         departments: getList(departmentData),
         categories: getList(categoryData),
+        cashMovement,
       });
     } catch (err) {
       setError(err.message || "Unable to load dashboard data.");
@@ -135,6 +177,38 @@ function BusinessOwnerDashboard() {
       icon: "📉",
     },
   ];
+
+  const workspaceMetrics = [
+    { label: "Active financial accounts", value: activeAccounts.length },
+    { label: "Opening balance records", value: dashboardData.openingBalances.length },
+    { label: "Active departments", value: activeDepartments.length },
+    { label: "Revenue categories", value: revenueCategories.length },
+    { label: "Expense categories", value: expenseCategories.length },
+  ];
+  const maxWorkspaceMetric = Math.max(
+    1,
+    ...workspaceMetrics.map((metric) => metric.value)
+  );
+  const cashMovement = dashboardData.cashMovement;
+  const maxCashMovement = Math.max(
+    1,
+    ...cashMovement.flatMap((item) => [
+      Number(item.total_inflow) || 0,
+      Number(item.total_outflow) || 0,
+    ])
+  );
+  const currency = organization?.base_currency || "INR";
+  const formatCurrency = (amount) => {
+    try {
+      return new Intl.NumberFormat("en-IN", {
+        style: "currency",
+        currency,
+        maximumFractionDigits: 0,
+      }).format(Number(amount) || 0);
+    } catch {
+      return `${currency} ${(Number(amount) || 0).toLocaleString("en-IN")}`;
+    }
+  };
 
   return (
     <MainLayout
@@ -249,6 +323,128 @@ function BusinessOwnerDashboard() {
                 </div>
               ))}
             </div>
+          )}
+        </section>
+
+        {/* LIVE WORKSPACE CHART */}
+        <section className="dashboard-chart-section">
+          <div className="dashboard-section-heading">
+            <div>
+              <span className="dashboard-eyebrow">WORKSPACE SNAPSHOT</span>
+              <h2>Organization setup</h2>
+              <p>Current counts from your organization records</p>
+            </div>
+          </div>
+
+          {loading ? (
+            <p className="dashboard-loading">Loading chart data...</p>
+          ) : workspaceMetrics.some((metric) => metric.value > 0) ? (
+            <div className="dashboard-chart-list" role="list">
+              {workspaceMetrics.map((metric) => (
+                <div className="dashboard-chart-row" key={metric.label} role="listitem">
+                  <div className="dashboard-chart-label">
+                    <span>{metric.label}</span>
+                    <strong>{metric.value}</strong>
+                  </div>
+                  <div className="dashboard-chart-track" aria-hidden="true">
+                    <span
+                      className="dashboard-chart-bar"
+                      style={{
+                        width: metric.value
+                          ? `${Math.max(5, (metric.value / maxWorkspaceMetric) * 100)}%`
+                          : "0%",
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="dashboard-empty">
+              Add accounts, balances, departments, or categories to see your workspace chart.
+            </p>
+          )}
+        </section>
+
+        <section className="dashboard-trend-section">
+          <div className="dashboard-section-heading">
+            <div>
+              <span className="dashboard-eyebrow">FINANCIAL PERFORMANCE</span>
+              <h2>Revenue and expense trend</h2>
+              <p>Monthly transaction totals from the last six available periods</p>
+            </div>
+          </div>
+
+          {loading ? (
+            <p className="dashboard-loading">Loading financial trends...</p>
+          ) : trendError ? (
+            <p className="dashboard-empty">{trendError}</p>
+          ) : cashMovement.length > 0 ? (
+            <>
+              <div className="dashboard-trend-legend">
+                <span className="revenue">Revenue</span>
+                <span className="expenses">Expenses</span>
+                <small>Amounts in {currency}</small>
+              </div>
+              <div className="dashboard-trend-scroll">
+                <div
+                  className="dashboard-trend-chart"
+                  role="img"
+                  aria-label={`Monthly revenue and expenses: ${cashMovement
+                    .map(
+                      (item) =>
+                        `${item.period}, revenue ${formatCurrency(
+                          item.total_inflow
+                        )}, expenses ${formatCurrency(item.total_outflow)}`
+                    )
+                    .join("; ")}`}
+                >
+                  {cashMovement.map((item) => {
+                    const inflow = Math.max(0, Number(item.total_inflow) || 0);
+                    const outflow = Math.max(0, Number(item.total_outflow) || 0);
+
+                    return (
+                      <div className="dashboard-trend-month" key={item.period}>
+                        <div className="dashboard-trend-bars">
+                          <span
+                            className="revenue"
+                            style={{
+                              height: inflow
+                                ? `${Math.max(
+                                    3,
+                                    (inflow / maxCashMovement) * 100
+                                  )}%`
+                                : "0%",
+                            }}
+                            title={`Revenue: ${formatCurrency(inflow)}`}
+                          />
+                          <span
+                            className="expenses"
+                            style={{
+                              height: outflow
+                                ? `${Math.max(
+                                    3,
+                                    (outflow / maxCashMovement) * 100
+                                  )}%`
+                                : "0%",
+                            }}
+                            title={`Expenses: ${formatCurrency(outflow)}`}
+                          />
+                        </div>
+                        <span className="dashboard-trend-period">
+                          {item.period}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          ) : (
+            <p className="dashboard-empty">
+              No transaction trend data is available yet. Add revenue or
+              expense transactions to see this chart.
+            </p>
           )}
         </section>
 

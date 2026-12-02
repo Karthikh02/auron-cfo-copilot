@@ -56,6 +56,10 @@ class AIQueryAPIView(views.APIView):
                     "plan": quota.plan,
                     "questions_used": quota.questions_used,
                     "question_limit": quota.question_limit,
+                    "free_reset_at": (
+                        quota.free_reset_at.isoformat()
+                        if quota.free_reset_at else None
+                    ),
                 },
                 status=status.HTTP_402_PAYMENT_REQUIRED
             )

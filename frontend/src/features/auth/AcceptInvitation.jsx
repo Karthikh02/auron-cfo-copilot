@@ -87,7 +87,9 @@ function AcceptInvitation() {
 
         <div className="auth-brand-content">
 
-          <div className="auth-brand-logo">A</div>
+          <div className="auth-brand-logo">
+            <img src="/auron-dragon-logo.png" alt="Auron logo" />
+          </div>
 
           <h1>Auron</h1>
           <h2>CFO Copilot</h2>

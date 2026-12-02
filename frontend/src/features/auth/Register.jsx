@@ -100,7 +100,9 @@ function Register() {
 
       <aside className="register-brand-section">
         <div className="register-brand-content">
-          <div className="register-brand-logo">A</div>
+          <div className="register-brand-logo">
+            <img src="/auron-dragon-logo.png" alt="Auron logo" />
+          </div>
 
           <h1>Auron</h1>
           <h2>CFO Copilot</h2>
@@ -150,6 +152,13 @@ function Register() {
             <p>
               Register your organization and create a Business Owner account.
             </p>
+
+            {!token && (
+              <div className="register-token-notice" role="status">
+                <strong>Secure registration link required.</strong>
+                {" "}Open the registration link sent to your email after payment.
+              </div>
+            )}
           </div>
 
           {/* ALERT MESSAGES */}

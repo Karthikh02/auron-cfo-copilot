@@ -4,6 +4,33 @@ import { useLocation, useNavigate } from "react-router-dom";
 import MainLayout from "../../components/layout/MainLayout";
 import { apiRequest } from "../auth/AuthService";
 
+const getInvitationErrorMessage = (error) => {
+  const rawMessage = error?.message;
+
+  if (!rawMessage) {
+    return "Failed to send invitation.";
+  }
+
+  try {
+    const payload = JSON.parse(rawMessage);
+    const messages = [];
+    const collectMessages = (value) => {
+      if (typeof value === "string") {
+        messages.push(value);
+      } else if (Array.isArray(value)) {
+        value.forEach(collectMessages);
+      } else if (value && typeof value === "object") {
+        Object.values(value).forEach(collectMessages);
+      }
+    };
+
+    collectMessages(payload);
+    return messages.join(" ") || rawMessage;
+  } catch {
+    return rawMessage;
+  }
+};
+
 function InviteEmployees() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -23,8 +50,7 @@ function InviteEmployees() {
 
   // MESSAGE STATES
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const [notification, setNotification] = useState(null);
 
   // REDIRECT IF USER IS NOT LOGGED IN
   useEffect(() => {
@@ -32,6 +58,13 @@ function InviteEmployees() {
       navigate("/", { replace: true });
     }
   }, [user, navigate]);
+
+  useEffect(() => {
+    if (!notification) return undefined;
+
+    const timeout = window.setTimeout(() => setNotification(null), 6000);
+    return () => window.clearTimeout(timeout);
+  }, [notification]);
 
   // FETCH DEPARTMENTS
   useEffect(() => {
@@ -67,21 +100,38 @@ function InviteEmployees() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    setMessage("");
-    setError("");
+    setNotification(null);
+    const employeeEmail = email.trim();
 
     if (!organizationId) {
-      setError("Organization ID not found. Please login again.");
+      setNotification({
+        type: "error",
+        text: "Organization ID not found. Please login again.",
+      });
       return;
     }
 
-    if (!email.trim()) {
-      setError("Please enter employee email.");
+    if (!employeeEmail) {
+      setNotification({
+        type: "error",
+        text: "Please enter employee email.",
+      });
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(employeeEmail)) {
+      setNotification({
+        type: "error",
+        text: "Please enter a valid employee email address.",
+      });
       return;
     }
 
     if (!roleId) {
-      setError("Please select an employee role.");
+      setNotification({
+        type: "error",
+        text: "Please select an employee role.",
+      });
       return;
     }
 
@@ -93,7 +143,7 @@ function InviteEmployees() {
         {
           method: "POST",
           body: JSON.stringify({
-            email: email.trim().toLowerCase(),
+            email: employeeEmail.toLowerCase(),
             role_id: Number(roleId),
             department_id: departmentId
               ? Number(departmentId)
@@ -102,16 +152,19 @@ function InviteEmployees() {
         }
       );
 
-      setMessage(
-        response.message ||
-          "Employee invitation created successfully."
-      );
+      setNotification({
+        type: "success",
+        text: response.message || "Employee invitation created successfully.",
+      });
 
       setEmail("");
       setRoleId("");
       setDepartmentId("");
     } catch (err) {
-      setError(err.message || "Failed to send invitation.");
+      setNotification({
+        type: "error",
+        text: getInvitationErrorMessage(err),
+      });
     } finally {
       setLoading(false);
     }
@@ -139,6 +192,34 @@ function InviteEmployees() {
   return (
     <MainLayout user={user} onLogout={handleLogout}>
       <div className="invite-page">
+        {notification && (
+          <div
+            className={`invite-toast ${notification.type}`}
+            role={notification.type === "error" ? "alert" : "status"}
+            aria-live={notification.type === "error" ? "assertive" : "polite"}
+            aria-atomic="true"
+          >
+            <span className="invite-toast-icon" aria-hidden="true">
+              {notification.type === "success" ? "✓" : "!"}
+            </span>
+            <div className="invite-toast-content">
+              <strong>
+                {notification.type === "success"
+                  ? "Invitation sent"
+                  : "Invitation failed"}
+              </strong>
+              <p>{notification.text}</p>
+            </div>
+            <button
+              type="button"
+              className="invite-toast-close"
+              onClick={() => setNotification(null)}
+              aria-label="Dismiss notification"
+            >
+              ×
+            </button>
+          </div>
+        )}
 
         {/* PAGE HEADER */}
 
@@ -177,19 +258,7 @@ function InviteEmployees() {
               </div>
             </div>
 
-            {error && (
-              <div className="invite-alert error">
-                {error}
-              </div>
-            )}
-
-            {message && (
-              <div className="invite-alert success">
-                {message}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="invite-form">
+            <form onSubmit={handleSubmit} className="invite-form" noValidate>
 
               {/* EMPLOYEE EMAIL */}
 

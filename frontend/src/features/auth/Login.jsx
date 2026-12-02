@@ -1,6 +1,6 @@
 
 import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 
 import {
   loginUser,
@@ -8,17 +8,20 @@ import {
   resendLoginOTP
 } from "./AuthService";
 
-import "../landing/LandingPage";
+import "../landing/LandingPage.css";
 
 function Login() {
   const [menu, setMenu] = useState(false);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
 
   const [otpStep, setOtpStep] = useState(false);
   const [otp, setOtp] = useState("");
   const [challengeId, setChallengeId] = useState("");
+  const [enteringWorkspace, setEnteringWorkspace] = useState(false);
+  const [verifiedUser, setVerifiedUser] = useState(null);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -75,11 +78,8 @@ function Login() {
 
     try {
       const data = await verifyLoginOTP(challengeId, otp);
-
-      navigate("/dashboard", {
-        replace: true,
-        state: { user: data },
-      });
+      setVerifiedUser(data);
+      setEnteringWorkspace(true);
     } catch (err) {
       setError(
         err.message || "OTP verification failed. Please try again."
@@ -102,7 +102,7 @@ function Login() {
   // CONTINUE TO SUBSCRIPTION
   const handleContinueSubscription = () => {
     setShowSubscriptionPopup(false);
-    navigate("/#pricing");
+    navigate("/pricing");
   };
 
   // OTP TIMER
@@ -115,6 +115,24 @@ function Login() {
 
     return () => clearTimeout(timer);
   }, [resendTimer]);
+
+  useEffect(() => {
+    if (!enteringWorkspace || !verifiedUser) return undefined;
+
+    const reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    const timer = window.setTimeout(
+      () =>
+        navigate("/dashboard", {
+          replace: true,
+          state: { user: verifiedUser },
+        }),
+      reducedMotion ? 0 : 850
+    );
+
+    return () => window.clearTimeout(timer);
+  }, [enteringWorkspace, verifiedUser, navigate]);
 
   // RESEND OTP
   const handleResendOTP = async () => {
@@ -137,6 +155,21 @@ function Login() {
 
   return (
     <div className="auth-page">
+      {enteringWorkspace && (
+        <div className="auth-workspace-transition" role="status" aria-live="polite">
+          <div className="auth-transition-orbit">
+            <div className="auth-transition-logo">
+              <img src="/auron-dragon-logo.png" alt="" />
+            </div>
+          </div>
+          <span className="auth-transition-kicker">ACCESS VERIFIED</span>
+          <h2>Opening your workspace</h2>
+          <p>Preparing your financial overview…</p>
+          <div className="auth-transition-progress" aria-hidden="true">
+            <span />
+          </div>
+        </div>
+      )}
 
       {/* =================================
           AURON NAVBAR
@@ -150,37 +183,7 @@ function Login() {
           onClick={() => setMenu(false)}
         >
           <span className="lp-brand-symbol">
-
-            <svg
-              className="lp-logo-mark"
-              viewBox="0 0 48 48"
-              role="img"
-              aria-label="Auron logo"
-            >
-              <path
-                d="M7 34.5 18.5 12h7L37 34.5h-7.2l-2.1-4.4H18l-2.2 4.4H7Z"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="3.4"
-                strokeLinejoin="round"
-              />
-
-              <path
-                d="M18.8 24.7h9.4M24 12v-5"
-                fill="none"
-                stroke="#55d6c2"
-                strokeWidth="3.4"
-                strokeLinecap="round"
-              />
-
-              <circle
-                cx="24"
-                cy="7"
-                r="2.5"
-                fill="#55d6c2"
-              />
-            </svg>
-
+            <img className="lp-brand-image" src="/auron-dragon-logo.png" alt="Auron logo" />
           </span>
 
           <span>
@@ -202,37 +205,45 @@ function Login() {
 
         <nav className={menu ? "lp-nav open" : "lp-nav"}>
 
-          <Link to="/#features" onClick={() => setMenu(false)}>
+          <NavLink to="/" end onClick={() => setMenu(false)}>
+            Home
+          </NavLink>
+
+          <NavLink to="/about" onClick={() => setMenu(false)}>
+            About
+          </NavLink>
+
+          <NavLink to="/features" onClick={() => setMenu(false)}>
             Features
-          </Link>
+          </NavLink>
 
-          <Link to="/#how-it-works" onClick={() => setMenu(false)}>
+          <NavLink to="/how-it-works" onClick={() => setMenu(false)}>
             How it works
-          </Link>
+          </NavLink>
 
-          <Link to="/#pricing" onClick={() => setMenu(false)}>
-            Pricing
-          </Link>
+          <NavLink to="/pricing" onClick={() => setMenu(false)}>
+            Plans &amp; Pricing
+          </NavLink>
 
-          <Link to="/#faq" onClick={() => setMenu(false)}>
+          <NavLink to="/faq" onClick={() => setMenu(false)}>
             FAQ
-          </Link>
+          </NavLink>
 
           <Link
             className="lp-get-started"
-            to="/#pricing"
+            to="/pricing"
             onClick={() => setMenu(false)}
           >
             Get Started <span>→</span>
           </Link>
 
-          <Link
+          <NavLink
             className="lp-login"
             to="/login"
             onClick={() => setMenu(false)}
           >
             Login <span>↗</span>
-          </Link>
+          </NavLink>
 
         </nav>
 
@@ -246,7 +257,9 @@ function Login() {
 
         <div className="auth-brand-content">
 
-          <div className="auth-brand-logo">A</div>
+          <div className="auth-brand-logo">
+            <img src="/auron-dragon-logo.png" alt="Auron logo" />
+          </div>
 
           <h1>Auron</h1>
           <h2>CFO Copilot</h2>
@@ -276,6 +289,11 @@ function Login() {
 
         <div className="auth-card">
 
+          <Link className="auth-back-link" to="/">
+            <span aria-hidden="true">←</span>
+            Back to Home
+          </Link>
+
           <span className="page-kicker">
             {otpStep ? "EMAIL VERIFICATION" : "ACCOUNT ACCESS"}
           </span>
@@ -298,7 +316,7 @@ function Login() {
 
           {!otpStep ? (
 
-            <>
+            <div className="auth-step-panel" key="credentials">
               <h2>Welcome back</h2>
 
               <p className="auth-description">
@@ -331,15 +349,38 @@ function Login() {
                     Password
                   </label>
 
-                  <input
-                    id="login-password"
-                    type="password"
-                    autoComplete="current-password"
-                    placeholder="Enter your password"
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    required
-                  />
+                  <div className="auth-password-wrap">
+                    <input
+                      id="login-password"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete="current-password"
+                      placeholder="Enter your password"
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      required
+                    />
+                    <button
+                      type="button"
+                      className="auth-password-toggle"
+                      onClick={() => setShowPassword((visible) => !visible)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      aria-pressed={showPassword}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        {showPassword ? (
+                          <>
+                            <path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                            <path d="M9.9 5.2A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a16 16 0 0 1-3.1 3.9M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7a10.7 10.7 0 0 0 4.1-.8" />
+                          </>
+                        ) : (
+                          <>
+                            <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+                            <circle cx="12" cy="12" r="3" />
+                          </>
+                        )}
+                      </svg>
+                    </button>
+                  </div>
 
                 </div>
 
@@ -348,10 +389,16 @@ function Login() {
                   className="auth-submit-btn"
                   disabled={loading}
                 >
-                  {loading ? "Signing in..." : "Sign In"}
+                  {loading ? "Sending verification code..." : "Sign In"}
                 </button>
 
               </form>
+
+              {loading && (
+                <p className="auth-request-status" role="status">
+                  Sending a secure sign-in code to your email.
+                </p>
+              )}
 
               {/* CREATE ACCOUNT */}
 
@@ -369,11 +416,11 @@ function Login() {
 
               </div>
 
-            </>
+            </div>
 
           ) : (
 
-            <>
+            <div className="auth-step-panel" key="verification">
               <h2>Verify Your Email</h2>
 
               <p className="auth-description">
@@ -411,7 +458,7 @@ function Login() {
                 <button
                   type="submit"
                   className="auth-submit-btn"
-                  disabled={loading || otp.length !== 6}
+                  disabled={loading || enteringWorkspace || otp.length !== 6}
                 >
                   {loading ? "Verifying..." : "Verify OTP"}
                 </button>
@@ -420,7 +467,7 @@ function Login() {
                   type="button"
                   className="auth-register-btn"
                   onClick={handleBackToLogin}
-                  disabled={loading}
+                  disabled={loading || enteringWorkspace}
                 >
                   Back to Login
                 </button>
@@ -429,7 +476,7 @@ function Login() {
                   type="button"
                   className="auth-register-btn"
                   onClick={handleResendOTP}
-                  disabled={loading || resendTimer > 0}
+                  disabled={loading || enteringWorkspace || resendTimer > 0}
                 >
                   {resendTimer > 0
                     ? `Resend OTP in ${resendTimer}s`
@@ -438,7 +485,7 @@ function Login() {
 
               </form>
 
-            </>
+            </div>
 
           )}
 
@@ -475,7 +522,7 @@ function Login() {
             </button>
 
             <div className="subscription-popup-logo">
-              A
+              <img src="/auron-dragon-logo.png" alt="" />
             </div>
 
             <h2>Auron CFO Copilot</h2>

@@ -60,7 +60,16 @@ function SuperAdminDashboard() {
         <h2>Auron CFO</h2>
 
         <div className="sidebar-menu">
-          <p className="active">Organizations</p>
+          <p className="active">
+            <svg
+              className="admin-menu-icon"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path d="M3 21h18M5 21V7l7-4 7 4v14M9 10h.01M15 10h.01M9 14h.01M15 14h.01M10 21v-4h4v4" />
+            </svg>
+            <span>Organizations</span>
+          </p>
         </div>
 
         <div className="sidebar-bottom">

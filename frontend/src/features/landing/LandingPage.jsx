@@ -4,8 +4,9 @@ import {
 } from "../auth/AuthService";
 
 import { useState, useEffect } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, NavLink, Navigate, useLocation } from "react-router-dom";
 import "./LandingPage.css";
+import HomePage from "./HomePage";
 
 const features = [
   ["▦", "Financial overview", "See available cash, revenue, operating expenses, receivables, payables and key financial indicators in one place."],
@@ -103,28 +104,11 @@ function Check() {
 
 function AuronLogo() {
   return (
-    <svg
-      className="lp-logo-mark"
-      viewBox="0 0 48 48"
-      role="img"
-      aria-label="Auron logo"
-    >
-      <path
-        d="M7 34.5 18.5 12h7L37 34.5h-7.2l-2.1-4.4H18l-2.2 4.4H7Z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="3.4"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M18.8 24.7h9.4M24 12v-5"
-        fill="none"
-        stroke="#55d6c2"
-        strokeWidth="3.4"
-        strokeLinecap="round"
-      />
-      <circle cx="24" cy="7" r="2.5" fill="#55d6c2" />
-    </svg>
+    <img
+      className="lp-brand-image"
+      src="/auron-dragon-logo.png"
+      alt="Auron logo"
+    />
   );
 }
 
@@ -139,8 +123,20 @@ export default function LandingPage() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
 
   const location = useLocation();
+  const page = location.pathname === "/" ? "home" : location.pathname.slice(1);
 
   const close = () => setMenu(false);
+
+  const handleGetStarted = (event) => {
+    close();
+    if (location.pathname === "/pricing") {
+      event.preventDefault();
+      document.getElementById("pricing")?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }
+  };
 
   // Open the email popup after the customer selects a plan.
   const openLandingRazorpay = (e, planName = "growth") => {
@@ -249,19 +245,14 @@ export default function LandingPage() {
     }
   };
 
-  // Scroll to pricing after navigating from Login page.
+  // Start each standalone marketing page at the top after navigation.
   useEffect(() => {
-    if (location.hash !== "#pricing") return;
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
 
-    const frame = requestAnimationFrame(() => {
-      document.getElementById("pricing")?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
-    });
-
-    return () => cancelAnimationFrame(frame);
-  }, [location.hash]);
+  if (location.pathname === "/" && location.hash === "#pricing") {
+    return <Navigate to="/pricing" replace />;
+  }
 
   return (
     <div className="landing-page">
@@ -270,7 +261,7 @@ export default function LandingPage() {
 
       <header className="lp-header">
 
-        <a className="lp-brand" href="#home" onClick={close}>
+        <Link className="lp-brand" to="/" onClick={close}>
           <span className="lp-brand-symbol">
             <AuronLogo />
           </span>
@@ -279,7 +270,7 @@ export default function LandingPage() {
             <b>AURON</b>
             <small>CFO COPILOT</small>
           </span>
-        </a>
+        </Link>
 
         <button
           className="lp-menu-toggle"
@@ -290,19 +281,20 @@ export default function LandingPage() {
         </button>
 
         <nav className={menu ? "lp-nav open" : "lp-nav"}>
-          <a href="#features" onClick={close}>Features</a>
-          <a href="#how-it-works" onClick={close}>How it works</a>
-          <a href="#pricing" onClick={close}>Pricing</a>
-          <a href="#faq" onClick={close}>FAQ</a>
+          <NavLink to="/" end onClick={close}>Home</NavLink>
+          <NavLink to="/about" onClick={close}>About</NavLink>
+          <NavLink to="/features" onClick={close}>Features</NavLink>
+          <NavLink to="/how-it-works" onClick={close}>How it works</NavLink>
+          <NavLink to="/pricing" onClick={close}>Plans &amp; Pricing</NavLink>
+          <NavLink to="/faq" onClick={close}>FAQ</NavLink>
 
-          {/* Navbar Get Started only scrolls to pricing */}
-          <a
+          <Link
             className="lp-get-started"
-            href="#pricing"
-            onClick={close}
+            to="/pricing"
+            onClick={handleGetStarted}
           >
             Get Started <span>→</span>
-          </a>
+          </Link>
 
           <Link className="lp-login" to="/login" onClick={close}>
             Login <span>↗</span>
@@ -312,215 +304,15 @@ export default function LandingPage() {
       </header>
 
       <main>
+        {page === "home" && <HomePage />}
 
-        {/* HERO SECTION */}
+        {page === "about" && (
 
-        <section className="lp-hero" id="home">
-
-          <div className="lp-hero-copy">
-
-            <div className="lp-eyebrow">
-              <i /> AI-POWERED FINANCIAL INTELLIGENCE
-            </div>
-
-            <h1>
-              Know your numbers.
-              <br />
-              <em>Forecast your future.</em>
-            </h1>
-
-            <p className="lp-hero-lead">
-              Make smarter financial decisions with a clearer view of your
-              business cash, commitments and performance.
-            </p>
-
-            <div className="lp-actions">
-
-              {/* Hero Get Started only scrolls to pricing */}
-              <a className="lp-button primary" href="#pricing">
-                Get Started <span>→</span>
-              </a>
-
-              <a
-                className="lp-text-link"
-                href={contact}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Talk to our team ↗
-              </a>
-
-            </div>
-
-            <div className="lp-hero-proof">
-              <span><Check /> Financial visibility</span>
-              <span><Check /> 7–90 day forecasts</span>
-              <span><Check /> Decision support</span>
-            </div>
-
-          </div>
-
-          {/* DASHBOARD PREVIEW */}
-
-          <div className="lp-hero-visual">
-
-            <div className="lp-orbit orbit-one" />
-            <div className="lp-orbit orbit-two" />
-
-            <div className="lp-dash-window">
-
-              <div className="lp-dash-top">
-                <div className="lp-mini-brand">
-                  <b><AuronLogo /></b> AURON <small>/ CFO</small>
-                </div>
-
-                <span className="lp-live-dot">● DEMO PREVIEW</span>
-              </div>
-
-              <div className="lp-dash-heading">
-                <div>
-                  <small>FINANCIAL OVERVIEW</small>
-                  <h3>Business at a glance</h3>
-                </div>
-
-                <span className="lp-period">This month⌄</span>
-              </div>
-
-              <div className="lp-kpis">
-                <div>
-                  <small>AVAILABLE CASH</small>
-                  <strong>₹5,00,000</strong>
-                  <i>Illustrative</i>
-                </div>
-
-                <div>
-                  <small>REVENUE</small>
-                  <strong>₹10,00,000</strong>
-                  <i className="positive">↗ 12.8%</i>
-                </div>
-
-                <div>
-                  <small>OPERATING EXPENSES</small>
-                  <strong>₹3,50,000</strong>
-                  <i>Illustrative</i>
-                </div>
-              </div>
-
-              <div className="lp-chart-card">
-
-                <div className="lp-chart-title">
-                  <b>Cash-flow outlook</b>
-                  <span>Next 30 days</span>
-                </div>
-
-                <div className="lp-chart">
-                  <div className="chart-y">
-                    <span>6L</span>
-                    <span>4L</span>
-                    <span>2L</span>
-                    <span>0</span>
-                  </div>
-
-                  <svg
-                    viewBox="0 0 460 145"
-                    role="img"
-                    aria-label="Illustrative cash-flow trend"
-                  >
-                    <defs>
-                      <linearGradient
-                        id="lpFill"
-                        x1="0"
-                        x2="0"
-                        y1="0"
-                        y2="1"
-                      >
-                        <stop
-                          offset="0"
-                          stopColor="#54d6c2"
-                          stopOpacity=".27"
-                        />
-                        <stop
-                          offset="1"
-                          stopColor="#54d6c2"
-                          stopOpacity="0"
-                        />
-                      </linearGradient>
-                    </defs>
-
-                    <path
-                      d="M0 112 C38 102 52 88 88 96 S140 70 175 78 S230 55 260 68 S312 38 350 50 S415 18 460 27 L460 145 L0 145Z"
-                      fill="url(#lpFill)"
-                    />
-
-                    <path
-                      d="M0 112 C38 102 52 88 88 96 S140 70 175 78 S230 55 260 68 S312 38 350 50 S415 18 460 27"
-                      fill="none"
-                      stroke="#54d6c2"
-                      strokeWidth="3"
-                      strokeLinecap="round"
-                    />
-
-                    <path
-                      d="M0 132H460 M0 96H460 M0 60H460 M0 24H460"
-                      stroke="#e9eef3"
-                      strokeDasharray="3 5"
-                    />
-                  </svg>
-                </div>
-
-                <div className="lp-chart-labels">
-                  <span>Today</span>
-                  <span>7 days</span>
-                  <span>14 days</span>
-                  <span>21 days</span>
-                  <span>30 days</span>
-                </div>
-
-              </div>
-
-              <div className="lp-dash-bottom">
-                <span>● Expected inflows</span>
-                <span>● Planned outflows</span>
-                <b>Forecast is an estimate</b>
-              </div>
-
-            </div>
-
-            <div className="lp-float-card">
-              <span>⌁</span>
-              <div>
-                <small>FORECAST WINDOW</small>
-                <b>7 · 30 · 60 · 90 days</b>
-              </div>
-            </div>
-
-            <div className="lp-visual-caption">
-              Illustrative interface preview · Not live customer data
-            </div>
-
-          </div>
-
-        </section>
-
-        {/* TRUST STRIP */}
-
-        <section className="lp-trust-strip">
-          <span>BUILT AROUND THE REAL QUESTIONS OF BUSINESS FINANCE</span>
-
-          <div>
-            <b>Cash position</b>
-            <b>Expected collections</b>
-            <b>Upcoming payments</b>
-            <b>Budget performance</b>
-          </div>
-        </section>
-
-        {/* BUSINESS FINANCE CHALLENGE */}
-
-        <section className="lp-section lp-problem">
+        <section className="lp-section lp-problem lp-about-hero">
+          <div className="lp-about-glow" aria-hidden="true" />
 
           <div className="lp-section-intro">
-            <div className="lp-eyebrow">THE CHALLENGE</div>
+            <div className="lp-eyebrow"><i /> THE CHALLENGE</div>
 
             <h2>
               A bank balance is
@@ -538,21 +330,33 @@ export default function LandingPage() {
               weeks ahead.
             </p>
 
-            <div className="lp-problem-grid">
+            <div
+              className="lp-about-flow"
+              role="img"
+              aria-label="Scattered records lead to a clear cash view and better decisions"
+            >
+              <span>Scattered records</span>
+              <b aria-hidden="true">→</b>
+              <span>Clear cash view</span>
+              <b aria-hidden="true">→</b>
+              <span>Better decisions</span>
+            </div>
 
-              <article>
+            <div className="lp-problem-grid lp-about-problem-grid">
+
+              <article className="lp-about-card" style={{ "--about-delay": "0.12s" }}>
                 <span>01</span>
                 <b>Disconnected information</b>
                 <small>Financial records live in different files and systems.</small>
               </article>
 
-              <article>
+              <article className="lp-about-card" style={{ "--about-delay": "0.24s" }}>
                 <span>02</span>
                 <b>Unclear commitments</b>
                 <small>Upcoming payroll and supplier payments affect available cash.</small>
               </article>
 
-              <article>
+              <article className="lp-about-card" style={{ "--about-delay": "0.36s" }}>
                 <span>03</span>
                 <b>Uncertain collections</b>
                 <small>Late customer payments can change the cash outlook.</small>
@@ -562,12 +366,13 @@ export default function LandingPage() {
           </div>
 
         </section>
+        )}
 
-        {/* FEATURES */}
+        {page === "features" && (
 
-        <section className="lp-section lp-features" id="features">
+        <section className="lp-section lp-features lp-features-page" id="features">
 
-          <div className="lp-section-heading">
+          <div className="lp-section-heading lp-feature-heading">
 
             <div>
               <div className="lp-eyebrow">ONE CONNECTED FINANCE VIEW</div>
@@ -589,7 +394,11 @@ export default function LandingPage() {
           <div className="lp-feature-grid">
 
             {features.map(([icon, title, text], i) => (
-              <article className="lp-feature-card" key={title}>
+              <article
+                className="lp-feature-card lp-feature-animate"
+                key={title}
+                style={{ "--feature-delay": `${i * 0.09}s` }}
+              >
 
                 <div className="lp-feature-icon">{icon}</div>
 
@@ -599,25 +408,26 @@ export default function LandingPage() {
 
                 <p>{text}</p>
 
-                <a href="#how-it-works">Explore capability ↗</a>
+                <Link to="/how-it-works">Explore capability ↗</Link>
 
               </article>
             ))}
 
           </div>
 
-          <div className="lp-feature-foot">
+          <div className="lp-feature-foot lp-feature-foot-animate">
             Also includes transaction categorisation, payroll cost analysis,
             financial health indicators, alerts and downloadable reports.
           </div>
 
         </section>
+        )}
 
-        {/* FORECAST SECTION */}
+        {page === "how-it-works" && (
 
-        <section className="lp-forecast-band">
+        <section className="lp-forecast-band lp-how-forecast">
 
-          <div>
+          <div className="lp-forecast-copy">
             <div className="lp-eyebrow">LOOK AHEAD WITH CONTEXT</div>
 
             <h2>
@@ -642,15 +452,15 @@ export default function LandingPage() {
             </a>
           </div>
 
-          <div className="lp-forecast-steps">
+          <div className="lp-forecast-steps lp-how-forecast-steps">
 
             {[
               ["07", "Near-term commitments"],
               ["30", "Monthly cash planning"],
               ["60", "Upcoming obligations"],
               ["90", "Forward visibility"],
-            ].map(([n, t]) => (
-              <div key={n}>
+            ].map(([n, t], i) => (
+              <div key={n} style={{ "--step-delay": `${i * 0.1}s` }}>
                 <b>{n}</b>
                 <span>DAY OUTLOOK</span>
                 <small>{t}</small>
@@ -665,12 +475,13 @@ export default function LandingPage() {
           </small>
 
         </section>
+        )}
 
-        {/* HOW IT WORKS */}
+        {page === "how-it-works" && (
 
-        <section className="lp-section lp-how" id="how-it-works">
+        <section className="lp-section lp-how lp-how-page" id="how-it-works">
 
-          <div className="lp-section-heading">
+          <div className="lp-section-heading lp-how-heading">
 
             <div>
               <div className="lp-eyebrow">A CLEARER WORKFLOW</div>
@@ -689,7 +500,7 @@ export default function LandingPage() {
 
           </div>
 
-          <div className="lp-steps">
+          <div className="lp-steps lp-how-steps">
 
             {[
               [
@@ -709,7 +520,10 @@ export default function LandingPage() {
                 "Review forecasts, compare scenarios and investigate areas needing attention."
               ],
             ].map(([title, desc], i) => (
-              <article key={title}>
+              <article
+                key={title}
+                style={{ "--step-delay": `${i * 0.12}s` }}
+              >
                 <span>0{i + 1}</span>
                 <div className="lp-step-line" />
                 <h3>{title}</h3>
@@ -720,10 +534,11 @@ export default function LandingPage() {
           </div>
 
         </section>
+        )}
 
-        {/* AUDIENCE */}
+        {page === "about" && (
 
-        <section className="lp-audience">
+        <section className="lp-audience lp-about-audience">
 
           <div className="lp-audience-copy">
 
@@ -761,12 +576,13 @@ export default function LandingPage() {
           </div>
 
         </section>
+        )}
 
-        {/* PRICING SECTION */}
+        {page === "pricing" && (
 
-        <section className="lp-section lp-pricing" id="pricing">
+        <section className="lp-section lp-pricing lp-pricing-page" id="pricing">
 
-          <div className="lp-section-heading">
+          <div className="lp-section-heading lp-pricing-heading">
 
             <div>
               <div className="lp-eyebrow">SUBSCRIPTION OPTIONS</div>
@@ -816,10 +632,11 @@ export default function LandingPage() {
 
           <div className="lp-plan-grid">
 
-            {plans.map((p) => (
+            {plans.map((p, index) => (
               <article
-                className={p.featured ? "lp-plan featured" : "lp-plan"}
+                className={`lp-plan lp-plan-animate${p.featured ? " featured" : ""}`}
                 key={p.name}
+                style={{ "--pricing-delay": `${index * 0.1}s` }}
               >
 
                 {p.badge && (
@@ -862,7 +679,7 @@ export default function LandingPage() {
                     onClick={(e) =>
                       openLandingRazorpay(e, p.name.toLowerCase())
                     }
-                    className={p.featured ? "lp-button primary" : "lp-button outline"}
+                    className="lp-button outline"
                   >
                     {checkoutLoading ? "Please wait..." : "Select Plans →"}
                   </button>
@@ -873,17 +690,43 @@ export default function LandingPage() {
 
           </div>
 
-          <p className="lp-pricing-note">
+          <p className="lp-pricing-note lp-pricing-note-animate">
             Prices shown in INR, as listed in the product specification.
             Confirm current availability, taxes, billing terms and plan
             limits with Alpha Auron.
           </p>
 
         </section>
+        )}
 
-        {/* PRODUCT PRINCIPLES */}
+        {page === "pricing" && (
+        <section className="lp-pricing-capabilities">
+          <div className="lp-pricing-capabilities-heading">
+            <div className="lp-eyebrow"><i /> PLATFORM CAPABILITIES</div>
+            <h2>Explore what your finance team can <em>see more clearly.</em></h2>
+            <p>Capabilities and usage limits vary by subscription plan.</p>
+          </div>
+          <div className="lp-pricing-capability-grid">
+            {features.map(([icon, title, text], index) => (
+              <Link
+                className="lp-pricing-capability"
+                to="/features"
+                key={title}
+                style={{ "--capability-delay": `${index * 0.08}s` }}
+              >
+                <span className="lp-pricing-capability-icon">{icon}</span>
+                <strong>{title}</strong>
+                <small>{text}</small>
+                <b>Explore feature <span aria-hidden="true">→</span></b>
+              </Link>
+            ))}
+          </div>
+        </section>
+        )}
 
-        <section className="lp-principles">
+        {page === "about" && (
+
+        <section className="lp-principles lp-about-principles">
 
           <div>
             <span>01 / ACCURACY</span>
@@ -907,10 +750,11 @@ export default function LandingPage() {
           </div>
 
         </section>
+        )}
 
-        {/* FAQ */}
+        {page === "faq" && (
 
-        <section className="lp-section lp-faq" id="faq">
+        <section className="lp-section lp-faq lp-faq-page" id="faq">
 
           <div className="lp-faq-title">
 
@@ -942,8 +786,9 @@ export default function LandingPage() {
 
             {faqs.map(([q, a], i) => (
               <article
-                className={faq === i ? "open" : ""}
+                className={faq === i ? "open lp-faq-animate" : "lp-faq-animate"}
                 key={q}
+                style={{ "--faq-delay": `${i * 0.1}s` }}
               >
 
                 <button
@@ -962,8 +807,25 @@ export default function LandingPage() {
           </div>
 
         </section>
+        )}
 
-        {/* FINAL CTA */}
+        {page === "faq" && (
+        <section className="lp-faq-cta">
+          <div>
+            <span className="lp-eyebrow"><i /> STILL HAVE QUESTIONS?</span>
+            <h2>Let’s find the right <em>starting point.</em></h2>
+            <p>Explore the plans or talk with the Alpha Auron team about product access.</p>
+          </div>
+          <div className="lp-faq-cta-actions">
+            <Link className="lp-button primary" to="/pricing">Plans &amp; Pricing <span>→</span></Link>
+            <a className="lp-button dark-outline" href={contact} target="_blank" rel="noreferrer">
+              Contact the team ↗
+            </a>
+          </div>
+        </section>
+        )}
+
+        {page === "pricing" && (
 
         <section className="lp-final-cta">
 
@@ -984,10 +846,9 @@ export default function LandingPage() {
 
           <div className="lp-actions">
 
-            {/* Final CTA Get Started only scrolls to pricing */}
-            <a className="lp-button primary" href="#pricing">
+            <Link className="lp-button primary" to="/pricing" onClick={handleGetStarted}>
               Get Started →
-            </a>
+            </Link>
 
             <a
               className="lp-button dark-outline"
@@ -1005,6 +866,7 @@ export default function LandingPage() {
           </div>
 
         </section>
+        )}
 
       </main>
 
@@ -1087,7 +949,7 @@ export default function LandingPage() {
 
         <div className="lp-footer-main">
 
-          <a className="lp-brand" href="#home">
+          <Link className="lp-brand" to="/">
 
             <span className="lp-brand-symbol">
               <AuronLogo />
@@ -1098,7 +960,7 @@ export default function LandingPage() {
               <small>CFO COPILOT</small>
             </span>
 
-          </a>
+          </Link>
 
           <p>
             Know your numbers. Forecast your future.
@@ -1107,8 +969,9 @@ export default function LandingPage() {
           </p>
 
           <div className="lp-footer-links">
-            <a href="#features">Features</a>
-            <a href="#pricing">Pricing</a>
+            <Link to="/features">Features</Link>
+            <Link to="/pricing">Plans &amp; Pricing</Link>
+            <Link to="/faq">FAQ</Link>
             <Link to="/login">Login</Link>
           </div>
 

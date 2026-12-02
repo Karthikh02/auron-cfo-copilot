@@ -7,6 +7,7 @@ from .models import AIQuota
 
 
 FREE_QUESTION_LIMIT = 10
+FREE_QUESTION_COOLDOWN = timedelta(hours=4)
 
 
 # Monthly subscription plans.
@@ -46,14 +47,34 @@ def get_or_create_quota(user, organisation):
         },
     )
 
+    now = timezone.now()
+
+    # Reset exhausted free quotas after their cooldown expires.
+    if quota.plan == "free" and quota.question_limit > 0:
+        if quota.free_reset_at and now >= quota.free_reset_at:
+            quota.questions_used = 0
+            quota.question_limit = FREE_QUESTION_LIMIT
+            quota.free_reset_at = None
+            quota.save(
+                update_fields=[
+                    "questions_used",
+                    "question_limit",
+                    "free_reset_at",
+                ]
+            )
+        elif quota.questions_used >= quota.question_limit and not quota.free_reset_at:
+            quota.free_reset_at = now + FREE_QUESTION_COOLDOWN
+            quota.save(update_fields=["free_reset_at"])
+
     # Check subscription expiry.
     if (
         quota.plan in PAID_PLANS or quota.plan == "pro"
-    ) and quota.subscription_expiry and timezone.now() >= quota.subscription_expiry:
+    ) and quota.subscription_expiry and now >= quota.subscription_expiry:
 
         quota.plan = "free"
         quota.questions_used = 0
         quota.question_limit = FREE_QUESTION_LIMIT
+        quota.free_reset_at = None
         quota.subscription_expiry = None
 
         quota.save(
@@ -61,6 +82,7 @@ def get_or_create_quota(user, organisation):
                 "plan",
                 "questions_used",
                 "question_limit",
+                "free_reset_at",
                 "subscription_expiry",
             ]
         )
@@ -81,9 +103,18 @@ def can_ask_question(quota):
 def record_question_usage(quota):
 
     quota.questions_used += 1
+    update_fields = ["questions_used"]
+
+    if (
+        quota.plan == "free"
+        and quota.question_limit > 0
+        and quota.questions_used >= quota.question_limit
+    ):
+        quota.free_reset_at = timezone.now() + FREE_QUESTION_COOLDOWN
+        update_fields.append("free_reset_at")
 
     quota.save(
-        update_fields=["questions_used"]
+        update_fields=update_fields
     )
 
 
@@ -98,6 +129,7 @@ def activate_paid_plan(quota, plan, payment_id):
     quota.plan = plan
     quota.questions_used = 0
     quota.question_limit = plan_details["question_limit"]
+    quota.free_reset_at = None
 
     quota.subscription_expiry = (
         timezone.now() + timedelta(days=plan_details["days"])
@@ -110,6 +142,7 @@ def activate_paid_plan(quota, plan, payment_id):
             "plan",
             "questions_used",
             "question_limit",
+            "free_reset_at",
             "subscription_expiry",
             "razorpay_payment_id",
         ]
@@ -121,14 +154,18 @@ def activate_paid_plan(quota, plan, payment_id):
 def activate_pro_plan(quota, payment_id, days=30):
 
     quota.plan = "pro"
+    quota.questions_used = 0
     quota.question_limit = 999999
+    quota.free_reset_at = None
     quota.subscription_expiry = timezone.now() + timedelta(days=days)
     quota.razorpay_payment_id = payment_id
 
     quota.save(
         update_fields=[
             "plan",
+            "questions_used",
             "question_limit",
+            "free_reset_at",
             "subscription_expiry",
             "razorpay_payment_id",
         ]

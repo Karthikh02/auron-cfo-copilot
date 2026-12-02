@@ -141,6 +141,11 @@ def quota_status(request):
         "plan": quota.plan,
         "questions_used": quota.questions_used,
         "question_limit": quota.question_limit,
+        "free_reset_at": (
+            quota.free_reset_at.isoformat()
+            if quota.free_reset_at else None
+        ),
+        "pro_price_paise": PLAN_PRICES["pro"],
         "subscription_expiry": (
             quota.subscription_expiry.isoformat()
             if quota.subscription_expiry else None
@@ -178,7 +183,7 @@ def create_order(request):
             status=400
         )
 
-    amount = int(payload.get("amount") or PLAN_PRICES[plan])
+    amount = PLAN_PRICES[plan]
 
     organisation, quota, err = _get_org_and_quota(request)
 
@@ -226,7 +231,7 @@ def create_order(request):
 @require_POST
 def verify_payment(request):
 
-    _, quota, err = _get_org_and_quota(request)
+    organisation, quota, err = _get_org_and_quota(request)
 
     if err:
         return err
@@ -244,6 +249,12 @@ def verify_payment(request):
     signature = payload.get("razorpay_signature", "")
 
     plan = str(payload.get("plan", "growth")).lower().strip()
+
+    if plan not in PLAN_PRICES:
+        return JsonResponse(
+            {"status": "failed", "error": "Invalid subscription plan."},
+            status=400
+        )
 
     if not all([order_id, payment_id, signature]):
         return JsonResponse(
@@ -264,10 +275,43 @@ def verify_payment(request):
         )
 
     try:
+        order = get_razorpay_client().order.fetch(order_id)
+    except Exception:
+        return JsonResponse(
+            {"status": "failed", "error": "Unable to verify Razorpay order."},
+            status=502
+        )
+
+    notes = order.get("notes") or {}
+    order_matches_request = (
+        order.get("amount") == PLAN_PRICES[plan]
+        and order.get("currency") == "INR"
+        and notes.get("product") == "ai_assistant"
+        and notes.get("plan") == f"{plan}_30_days"
+        and notes.get("user_id") == str(request.user.id)
+        and notes.get("organisation_id") == str(organisation.id)
+        and notes.get("quota_id") == str(quota.id)
+    )
+
+    if not order_matches_request:
+        return JsonResponse(
+            {
+                "status": "failed",
+                "error": "Payment order does not match this plan or account.",
+            },
+            status=400
+        )
+
+    try:
         if plan in PAID_PLANS:
             activate_paid_plan(quota, plan, payment_id)
-        else:
+        elif plan == "pro":
             activate_pro_plan(quota, payment_id)
+        else:
+            return JsonResponse(
+                {"status": "failed", "error": "Invalid subscription plan."},
+                status=400
+            )
 
     except Exception:
         return JsonResponse(

@@ -1,6 +1,7 @@
 
 function Header({ user, onLogout }) {
   const organization = user?.organizations?.[0];
+  const organizationLogo = organization?.logo_url || organization?.logo;
 
   return (
     <header className="app-header">
@@ -10,6 +11,13 @@ function Header({ user, onLogout }) {
       </div>
 
       <div className="header-actions">
+        {organizationLogo && (
+          <img
+            src={organizationLogo}
+            alt={`${organization?.organization_name || "Organization"} logo`}
+            className="header-organization-logo"
+          />
+        )}
         <div className="header-user-info">
           <span className="header-user-name">
             {user?.full_name || "User"}

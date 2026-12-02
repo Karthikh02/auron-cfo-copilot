@@ -2,6 +2,19 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import MainLayout from "../../components/layout/MainLayout";
 
+const ROLE_DESCRIPTIONS = {
+  "cfo / finance head":
+    "Review the finance modules and permissions assigned to your leadership role.",
+  "finance manager":
+    "Use your assigned finance access to coordinate day-to-day operations.",
+  accountant:
+    "Open the financial records and tools assigned to your account.",
+  "department manager":
+    "Review the finance access available for your department responsibilities.",
+  "auditor / viewer":
+    "Review the financial information and read-only tools assigned to you.",
+};
+
 function RoleBasedDashboard() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -10,7 +23,13 @@ function RoleBasedDashboard() {
   const organization = user?.organizations?.[0];
 
   const role = organization?.role || "User";
-  const permissions = organization?.permissions || [];
+  const roleKey = role.trim().toLowerCase();
+  const permissions = Array.isArray(organization?.permissions)
+    ? organization.permissions
+    : [];
+  const roleDescription =
+    ROLE_DESCRIPTIONS[roleKey] ||
+    "Review your organization's finance workspace and assigned access.";
 
   const modules = [
     {
@@ -47,6 +66,52 @@ function RoleBasedDashboard() {
     permissions.includes(module.permission)
   );
 
+  const permissionPrefixes = [
+    "transactions.",
+    "organizations.",
+    "imports.",
+  ];
+  const permissionMetrics = [
+    {
+      label: "Transactions",
+      value: permissions.filter(
+        (permission) =>
+          typeof permission === "string" &&
+          permission.toLowerCase().startsWith("transactions.")
+      ).length,
+    },
+    {
+      label: "Organization records",
+      value: permissions.filter(
+        (permission) =>
+          typeof permission === "string" &&
+          permission.toLowerCase().startsWith("organizations.")
+      ).length,
+    },
+    {
+      label: "Imports",
+      value: permissions.filter(
+        (permission) =>
+          typeof permission === "string" &&
+          permission.toLowerCase().startsWith("imports.")
+      ).length,
+    },
+    {
+      label: "Other access",
+      value: permissions.filter((permission) => {
+        if (typeof permission !== "string") return false;
+        const permissionName = permission.toLowerCase();
+        return !permissionPrefixes.some((prefix) =>
+          permissionName.startsWith(prefix)
+        );
+      }).length,
+    },
+  ];
+  const maxPermissionCount = Math.max(
+    1,
+    ...permissionMetrics.map((metric) => metric.value)
+  );
+
   const handleLogout = async () => {
     const apiBaseUrl = (import.meta.env.VITE_API_URL || "http://localhost:8000/api").replace(/\/$/, "");
     try {
@@ -78,7 +143,7 @@ function RoleBasedDashboard() {
             </h1>
 
             <p>
-              Here's an overview of your organization and assigned modules.
+              {roleDescription}
             </p>
           </div>
 
@@ -170,6 +235,57 @@ function RoleBasedDashboard() {
             </div>
 
           </div>
+        </section>
+
+        {/* ROLE PERMISSION CHART */}
+        <section className="role-access-chart">
+          <div className="dashboard-section-heading">
+            <div>
+              <span className="dashboard-eyebrow">ROLE ACCESS</span>
+              <h2>Permission overview</h2>
+              <p>
+                Number of access permissions assigned by workspace area.
+              </p>
+            </div>
+          </div>
+
+          {permissionMetrics.some((metric) => metric.value > 0) ? (
+            <div
+              className="role-access-chart-list"
+              role="list"
+              aria-label="Assigned permissions by category"
+            >
+              {permissionMetrics.map((metric) => (
+                <div
+                  className="role-access-chart-row"
+                  key={metric.label}
+                  role="listitem"
+                >
+                  <div className="role-access-chart-label">
+                    <span>{metric.label}</span>
+                    <strong>{metric.value}</strong>
+                  </div>
+                  <div className="role-access-chart-track" aria-hidden="true">
+                    <span
+                      className="role-access-chart-bar"
+                      style={{
+                        width: metric.value
+                          ? `${Math.max(
+                              5,
+                              (metric.value / maxPermissionCount) * 100
+                            )}%`
+                          : "0%",
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="role-access-chart-empty">
+              No permission details have been assigned to this account yet.
+            </p>
+          )}
         </section>
 
         {/* Available Modules */}

@@ -145,6 +145,11 @@ function App() {
 
         {/* Public routes */}
         <Route path="/" element={<LandingPage />} />
+        <Route path="/about" element={<LandingPage />} />
+        <Route path="/features" element={<LandingPage />} />
+        <Route path="/how-it-works" element={<LandingPage />} />
+        <Route path="/pricing" element={<LandingPage />} />
+        <Route path="/faq" element={<LandingPage />} />
 
         <Route path="/login" element={<Login />} />
 

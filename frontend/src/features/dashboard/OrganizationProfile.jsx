@@ -982,6 +982,18 @@ function OrganizationProfile() {
       );
 
       setOrganizationLogo(data.logo);
+      const updatedUser = {
+        ...user,
+        organizations: user.organizations.map((item, index) =>
+          index === 0
+            ? { ...item, logo: data.logo, logo_url: data.logo }
+            : item
+        ),
+      };
+      navigate(location.pathname, {
+        replace: true,
+        state: { ...location.state, user: updatedUser },
+      });
       setSelectedFile(null);
       setPreviewUrl(null);
       if (fileInputRef.current) fileInputRef.current.value = "";

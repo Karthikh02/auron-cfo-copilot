@@ -1,11 +1,13 @@
 import AdvancedIntelligencePanel from "./AdvancedIntelligencePanel";
 import ManagementIntelligencePanel from "./ManagementIntelligencePanel";
 import EnterprisePanel from "./EnterprisePanel";
-import AIQuotaBox, { useQuota } from "./AIQuotaBox";
-import { useEffect, useMemo, useState } from "react";
+import AIQuotaBox from "./AIQuotaBox";
+import { useQuota } from "./useAIQuota";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest } from "../auth/AuthService";
 import { useLocation, useNavigate } from "react-router-dom";
 import MainLayout from "../../components/layout/MainLayout";
+import OnboardingActionModal from "./OnboardingActionModal";
 import "./FinanceModule.css";
 
 const money = (value, currency = "INR") => {
@@ -411,6 +413,41 @@ function exportCSV(filename, headers, rows) {
   URL.revokeObjectURL(url);
 }
 
+function getRecentTransactionMovement(transactions) {
+  const periods = Array.from({ length: 6 }, (_, index) => {
+    const date = new Date();
+    date.setDate(1);
+    date.setMonth(date.getMonth() - (5 - index));
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+
+    return {
+      key,
+      period: date.toLocaleString("en", { month: "short" }),
+      total_inflow: 0,
+      total_outflow: 0,
+    };
+  });
+  const periodByKey = new Map(periods.map((period) => [period.key, period]));
+
+  transactions.forEach((transaction) => {
+    const period = periodByKey.get(String(transaction.transaction_date || "").slice(0, 7));
+    const amount = Number(transaction.amount || 0);
+    if (!period || !Number.isFinite(amount)) return;
+
+    if (transaction.transaction_type === "revenue") period.total_inflow += amount;
+    if (transaction.transaction_type === "expense") period.total_outflow += amount;
+  });
+
+  const movement = periods.filter(
+    (period) => period.total_inflow > 0 || period.total_outflow > 0
+  );
+
+  return movement.map(({ key, ...period }) => ({
+    ...period,
+    period: `${period.period} '${key.slice(2, 4)}`,
+  }));
+}
+
 function Overview({ user }) {
   const { organizationId, transactions, accounts, openingBalances, analytics, loading, error, refreshKey, refresh } = useFinanceSnapshot(user);
   const [opsAnalytics, setOpsAnalytics] = useState(null);
@@ -428,7 +465,12 @@ function Overview({ user }) {
   const balances = activeAccounts.map((account) => accountBalance(account, openingBalances, transactions));
   const hasCompleteBalances = activeAccounts.length > 0 && balances.every((value) => value !== null);
   const availableCash = hasCompleteBalances ? balances.reduce((sum, value) => sum + value, 0) : null;
-  const movement = Array.isArray(analytics?.cash_movement) ? analytics.cash_movement.slice(-6) : [];
+  const analyticsMovement = Array.isArray(analytics?.cash_movement)
+    ? analytics.cash_movement.slice(-6)
+    : [];
+  const movement = analyticsMovement.length
+    ? analyticsMovement
+    : getRecentTransactionMovement(transactions);
   const maxMovement = Math.max(1, ...movement.flatMap((item) => [Number(item.total_inflow || 0), Number(item.total_outflow || 0)]));
   const payrollRatio = analytics?.payroll_ratio?.payroll_ratio_pct;
 
@@ -450,7 +492,13 @@ function Overview({ user }) {
       <div className="fm-two-col">
         <Panel title="Revenue and expense trend">
           {movement.length ? <>
-            <div className="fm-bars">
+            <div
+              className="fm-bars"
+              role="img"
+              aria-label={`Monthly inflows and outflows: ${movement
+                .map((item) => `${item.period}, inflows ${money(item.total_inflow, currency)}, outflows ${money(item.total_outflow, currency)}`)
+                .join("; ")}`}
+            >
               {movement.map((item) => (
                 <div className="fm-bar-group" key={item.period}>
                   <div className="fm-bar-pair">
@@ -462,6 +510,9 @@ function Overview({ user }) {
               ))}
             </div>
             <div className="fm-legend"><span>Inflows</span><span>Outflows</span></div>
+            {analyticsMovement.length === 0 && (
+              <p className="fm-chart-source">Based on saved transactions from the last six months.</p>
+            )}
           </> : <p className="fm-empty">No Data Engineer cash-movement periods are available yet.</p>}
         </Panel>
         <Panel title="Data source and coverage">
@@ -909,12 +960,7 @@ function Onboarding({ user }) {
   const [progress, setProgress] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-
-  // Logo upload states
-  const [showLogoUpload, setShowLogoUpload] = useState(false);
-  const [logoFile, setLogoFile] = useState(null);
-  const [logoPreview, setLogoPreview] = useState("");
-  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [activeTask, setActiveTask] = useState(null);
 
   // Get current organization
   const organization = user?.organizations?.[0];
@@ -930,15 +976,15 @@ function Onboarding({ user }) {
   // FETCH ONBOARDING PROGRESS
   // --------------------------------------------------
 
-  const fetchOnboardingProgress = async () => {
+  const fetchOnboardingProgress = async (showLoading = true) => {
     if (!organizationId) {
       setError("Organisation ID not found.");
-      setLoading(false);
-      return;
+      if (showLoading) setLoading(false);
+      return null;
     }
 
     try {
-      setLoading(true);
+      if (showLoading) setLoading(true);
       setError("");
 
       const data = await apiRequest(
@@ -948,14 +994,14 @@ function Onboarding({ user }) {
       );
 
       setProgress(data);
-
+      return data;
     } catch (err) {
       setError(
         err.message || "Unable to load onboarding progress."
       );
-
+      return null;
     } finally {
-      setLoading(false);
+      if (showLoading) setLoading(false);
     }
   };
 
@@ -1007,115 +1053,6 @@ function Onboarding({ user }) {
       isMounted = false;
     };
   }, [organizationId]);
-
-  // --------------------------------------------------
-  // SELECT ORGANIZATION LOGO
-  // --------------------------------------------------
-
-  const handleLogoChange = (event) => {
-    const file = event.target.files?.[0];
-
-    if (!file) return;
-
-    const allowedTypes = [
-      "image/png",
-      "image/jpeg",
-    ];
-
-    // Validate image type
-    if (!allowedTypes.includes(file.type)) {
-      setError("Please select a PNG or JPG image.");
-      event.target.value = "";
-      return;
-    }
-
-    // Validate image size (5 MB)
-    if (file.size > 5 * 1024 * 1024) {
-      setError("Logo size must be less than 5 MB.");
-      event.target.value = "";
-      return;
-    }
-
-    // Revoke previous preview URL
-    if (logoPreview) {
-      URL.revokeObjectURL(logoPreview);
-    }
-
-    setLogoFile(file);
-    setLogoPreview(URL.createObjectURL(file));
-    setError("");
-  };
-
-  // --------------------------------------------------
-  // UPLOAD ORGANIZATION LOGO
-  // --------------------------------------------------
-
-  const handleLogoUpload = async () => {
-    if (!logoFile) {
-      setError("Please select a logo first.");
-      return;
-    }
-
-    if (!organizationId) {
-      setError("Organisation ID not found.");
-      return;
-    }
-
-    try {
-      setUploadingLogo(true);
-      setError("");
-
-      // Create FormData
-      const formData = new FormData();
-
-      formData.append("logo", logoFile);
-
-      // Send image to Django backend
-      await apiRequest(
-        `/organizations/logo/?organization_id=${encodeURIComponent(
-          organizationId
-        )}`,
-        {
-          method: "POST",
-          body: formData,
-        }
-      );
-
-      // Clear preview URL
-      if (logoPreview) {
-        URL.revokeObjectURL(logoPreview);
-      }
-
-      setLogoFile(null);
-      setLogoPreview("");
-      setShowLogoUpload(false);
-
-      // Refresh onboarding progress
-      await fetchOnboardingProgress();
-
-      alert("Organisation logo uploaded successfully!");
-
-    } catch (err) {
-      setError(
-        err.message || "Unable to upload organisation logo."
-      );
-
-    } finally {
-      setUploadingLogo(false);
-    }
-  };
-
-  // --------------------------------------------------
-  // CLEANUP PREVIEW URL
-  // --------------------------------------------------
-
-  useEffect(() => {
-    return () => {
-      if (logoPreview) {
-        URL.revokeObjectURL(logoPreview);
-      }
-    };
-  }, [logoPreview]);
 
   // --------------------------------------------------
   // LOADING SCREEN
@@ -1238,34 +1175,22 @@ function Onboarding({ user }) {
                 {item.title}
               </span>
 
-              {item.key === "organization_logo" &&
-              !item.completed ? (
-
+              {!item.completed ? (
                 <button
                   type="button"
                   className="fm-button fm-button-secondary"
-                  onClick={() => {
-                    setError("");
-                    setShowLogoUpload(true);
-                  }}
+                  onClick={() => setActiveTask(item)}
                 >
-                  Upload logo
+                  Add
                 </button>
-
               ) : (
-
                 <strong
                   className={
-                    item.completed
-                      ? "fm-status-completed"
-                      : "fm-status-pending"
+                    "fm-status-completed"
                   }
                 >
-                  {item.completed
-                    ? "✓ Completed"
-                    : "Pending"}
+                  ✓ Completed
                 </strong>
-
               )}
 
             </div>
@@ -1275,94 +1200,14 @@ function Onboarding({ user }) {
 
       </Panel>
 
-      {/* LOGO UPLOAD PANEL */}
-
-      {showLogoUpload && (
-
-        <Panel title="Upload organisation logo">
-
-          <div className="fm-logo-upload">
-
-            <p className="fm-muted">
-              Select your organisation logo.
-              PNG or JPG, maximum 5 MB.
-            </p>
-
-            {/* IMAGE INPUT */}
-
-            <input
-              type="file"
-              accept="image/png,image/jpeg"
-              onChange={handleLogoChange}
-              disabled={uploadingLogo}
-            />
-
-            {/* IMAGE PREVIEW */}
-
-            {logoPreview && (
-
-              <div className="fm-logo-preview">
-
-                <img
-                  src={logoPreview}
-                  alt="Organisation logo preview"
-                />
-
-              </div>
-
-            )}
-
-            {/* ERROR MESSAGE */}
-
-            {error && (
-
-              <p className="fm-inline-notice">
-                {error}
-              </p>
-
-            )}
-
-            {/* ACTION BUTTONS */}
-
-            <div className="fm-row-actions">
-
-              <button
-                type="button"
-                className="fm-button fm-button-secondary"
-                disabled={uploadingLogo}
-                onClick={() => {
-
-                  if (logoPreview) {
-                    URL.revokeObjectURL(logoPreview);
-                  }
-
-                  setShowLogoUpload(false);
-                  setLogoFile(null);
-                  setLogoPreview("");
-                  setError("");
-
-                }}
-              >
-                Cancel
-              </button>
-
-              <button
-                type="button"
-                className="fm-button"
-                disabled={!logoFile || uploadingLogo}
-                onClick={handleLogoUpload}
-              >
-                {uploadingLogo
-                  ? "Uploading..."
-                  : "Save logo"}
-              </button>
-
-            </div>
-
-          </div>
-
-        </Panel>
-
+      {activeTask && (
+        <OnboardingActionModal
+          key={activeTask.key}
+          task={activeTask}
+          user={user}
+          onClose={() => setActiveTask(null)}
+          onSaved={() => fetchOnboardingProgress(false)}
+        />
       )}
 
     </>
@@ -1757,18 +1602,242 @@ function FinanceOpsRegister({ path, title, desc, user }) {
 function Assistant({ user }) {
   const [q, setQ] = useState("");
   const [history, setHistory] = useState([]);
+  const historyRef = useRef(null);
+  const historyIdRef = useRef(0);
   const [conversationId, setConversationId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [lastQuestion, setLastQuestion] = useState("");
   const [orgIdState, setOrgIdState] = useState(null);
-  const pickOrg = (u) => { const o = u?.organizations?.[0] ?? u?.organisations?.[0] ?? u?.memberships?.[0]; const v = o?.organization_id ?? o?.organisation_id ?? o?.organization?.id ?? o?.id ?? u?.organization_id ?? u?.organisation_id ?? u?.organization?.id; return v ? String(v) : null; };
+  const pickOrg = (candidate) => {
+    const organization =
+      candidate?.organizations?.[0] ??
+      candidate?.organisations?.[0] ??
+      candidate?.memberships?.[0];
+    const id =
+      organization?.organization_id ??
+      organization?.organisation_id ??
+      organization?.organization?.id ??
+      organization?.id ??
+      candidate?.organization_id ??
+      candidate?.organisation_id ??
+      candidate?.organization?.id;
+
+    return id === null || id === undefined || id === ""
+      ? null
+      : String(id);
+  };
   const activeOrgId = pickOrg(user) || orgIdState;
-  const { quota, upgradeRequired, setUpgradeRequired, quotaError, setQuotaError, refreshQuota } = useQuota(activeOrgId);
-  const resolveOrgId = async () => { const a = pickOrg(user); if (a) return a; if (orgIdState) return orgIdState; try { const pr = await apiRequest("/accounts/profile/"); const b = pickOrg(pr?.user ?? pr) ?? (pr?.organizations?.[0]?.id ? String(pr.organizations[0].id) : null); if (b) { setOrgIdState(b); return b; } } catch { return "1"; } return "1"; };
-  const extractReply = (data) => { if (!data) return "No response received from AI CFO Assistant."; if (Array.isArray(data.messages)) { const m = data.messages.filter((x) => x.sender === "assistant"); const last = m[m.length - 1]; if (last?.content) return last.content; } return data.answer || data.content || data.reply || "Response received."; };
-  const extractSources = (data) => { if (Array.isArray(data?.messages)) { const m = data.messages.filter((x) => x.sender === "assistant"); const last = m[m.length - 1]; if (Array.isArray(last?.source_references)) return last.source_references; } return Array.isArray(data?.source_references) ? data.source_references : []; };
-  const send = async (presetQuestion) => { const orgId = await resolveOrgId(); const promptText = (typeof presetQuestion === "string" ? presetQuestion : q).trim(); if (!promptText || loading) return; setLoading(true); if (typeof presetQuestion !== "string") setQ(""); try { const data = await apiRequest("/ai/ask/", { method: "POST", headers: { "Content-Type": "application/json", "X-Organisation-ID": orgId }, body: JSON.stringify({ question: promptText, ...(conversationId ? { conversation_id: conversationId } : {}) }) }); if (data?.id) setConversationId(data.id); setUpgradeRequired(false); setQuotaError(""); await refreshQuota(); setHistory((cur) => [...cur, { q: promptText, answer: extractReply(data), sources: extractSources(data) }]); } catch (err) { let parsed = null; try { if (typeof err?.message === "string" && err.message.trim().startsWith("{")) parsed = JSON.parse(err.message); } catch {} const payload = err?.data || parsed; if (err?.status === 402 || payload?.upgrade_required || /Free limit of \d+ questions reached/i.test(err?.message || "")) { setLastQuestion(promptText); setUpgradeRequired(true); setQuotaError(payload?.error || "Free limit of 10 questions reached. Upgrade to Pro."); } else { setHistory((cur) => [...cur, { q: promptText, answer: err?.message || "Unable to reach AI CFO Assistant endpoint.", sources: [] }]); } } finally { setLoading(false); } };
-  return (<><Head title="AI CFO Assistant" desc="Ask financial questions with answers grounded in authorised company data." /><Panel title="Financial decision support"><AIQuotaBox orgId={activeOrgId} quota={quota} upgradeRequired={upgradeRequired} quotaError={quotaError} onUpgraded={refreshQuota} onRetry={() => lastQuestion ? send(lastQuestion) : null} /><div className="fm-chat-intro"><div className="fm-chat-icon">AI</div><div><b>Auron CFO Copilot</b><p>Live forecast, payroll affordability, and cash scenario answers</p></div></div><div className="fm-prompts">{["What is our current cash position?", "What is the opening cash position?", "How much is required for December payroll?", "What other payments are expected?", "How much customer collection is expected?", "What will the projected closing balance be?", "What happens if customer collections are delayed?", "What happens if collections are only 50% of expected?", "What happens if payroll increases by 10%?", "What is the lowest projected cash balance?", "Which dates require management attention?"].map((item) => (<button key={item} type="button" disabled={loading} onClick={() => { setQ(item); send(item); }}>{item}</button>))}</div><div className="fm-chat-history">{history.map((item, index) => (<div className="fm-message" key={index}><b>You</b><p>{item.q}</p><b>Auron CFO Copilot</b><p style={{ whiteSpace: "pre-line" }}>{item.answer}</p>{item.sources?.length > 0 && (<small>Sources: {item.sources.map((s) => s.reference_label || s.source_type).join(", ")}</small>)}</div>))}</div><div className="fm-chat-input"><input value={q} disabled={loading} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send()} placeholder="Ask a financial question..." /><button type="button" className="fm-button" disabled={loading} onClick={() => send()}>{loading ? "Asking..." : "Send"}</button></div></Panel></>);
+  const {
+    quota,
+    quotaLoading,
+    upgradeRequired,
+    setUpgradeRequired,
+    quotaError,
+    setQuotaError,
+    refreshQuota,
+  } = useQuota(activeOrgId);
+
+  useEffect(() => {
+    if (historyRef.current) historyRef.current.scrollTop = 0;
+  }, [history.length]);
+
+  const addHistoryItem = (item) => {
+    const id = ++historyIdRef.current;
+    setHistory((current) => [{ ...item, id }, ...current]);
+  };
+
+  const resolveOrgId = async () => {
+    const organizationId = pickOrg(user) || orgIdState;
+    if (organizationId) return organizationId;
+
+    const profile = await apiRequest("/accounts/profile/");
+    const profileUser = profile?.user ?? profile;
+    const resolvedId =
+      pickOrg(profileUser) ||
+      (profile?.organizations?.[0]?.id
+        ? String(profile.organizations[0].id)
+        : null);
+
+    if (!resolvedId) {
+      throw new Error(
+        "Organization ID is missing. Please select an active organization and try again."
+      );
+    }
+
+    setOrgIdState(resolvedId);
+    return resolvedId;
+  };
+
+  const extractReply = (data) => {
+    if (!data) return "No response received from AI CFO Assistant.";
+    if (Array.isArray(data.messages)) {
+      const assistantMessages = data.messages.filter(
+        (message) => message.sender === "assistant"
+      );
+      const lastMessage = assistantMessages[assistantMessages.length - 1];
+      if (lastMessage?.content) return lastMessage.content;
+    }
+    return data.answer || data.content || data.reply || "Response received.";
+  };
+
+  const extractSources = (data) => {
+    if (Array.isArray(data?.messages)) {
+      const assistantMessages = data.messages.filter(
+        (message) => message.sender === "assistant"
+      );
+      const lastMessage = assistantMessages[assistantMessages.length - 1];
+      if (Array.isArray(lastMessage?.source_references)) {
+        return lastMessage.source_references;
+      }
+    }
+    return Array.isArray(data?.source_references)
+      ? data.source_references
+      : [];
+  };
+
+  const send = async (presetQuestion) => {
+    const promptText =
+      (typeof presetQuestion === "string" ? presetQuestion : q).trim();
+    if (!promptText || loading) return;
+
+    setLoading(true);
+    if (typeof presetQuestion !== "string") setQ("");
+
+    try {
+      const organizationId = await resolveOrgId();
+      const data = await apiRequest("/ai/ask/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Organisation-ID": organizationId,
+        },
+        body: JSON.stringify({
+          question: promptText,
+          ...(conversationId ? { conversation_id: conversationId } : {}),
+        }),
+      });
+
+      if (data?.id) setConversationId(data.id);
+      setUpgradeRequired(false);
+      setQuotaError("");
+      await refreshQuota();
+      addHistoryItem({
+        q: promptText,
+        answer: extractReply(data),
+        sources: extractSources(data),
+      });
+    } catch (error) {
+      const errorMessage =
+        error.message || "Unable to reach AI CFO Assistant endpoint.";
+
+      if (
+        error.status === 402 ||
+        /Free limit of \d+ questions reached/i.test(errorMessage)
+      ) {
+        setLastQuestion(promptText);
+        setUpgradeRequired(true);
+        setQuotaError(errorMessage);
+        await refreshQuota();
+      } else {
+        addHistoryItem({ q: promptText, answer: errorMessage, sources: [] });
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const suggestedQuestions = [
+    "What is our current cash position?",
+    "What is the opening cash position?",
+    "How much is required for December payroll?",
+    "What other payments are expected?",
+    "How much customer collection is expected?",
+    "What will the projected closing balance be?",
+    "What happens if customer collections are delayed?",
+    "What happens if collections are only 50% of expected?",
+    "What happens if payroll increases by 10%?",
+    "What is the lowest projected cash balance?",
+    "Which dates require management attention?",
+  ];
+
+  return (
+    <>
+      <Head
+        title="AI CFO Assistant"
+        desc="Ask financial questions with answers grounded in authorised company data."
+      />
+      <Panel title="Financial decision support">
+        <AIQuotaBox
+          orgId={activeOrgId}
+          userEmail={user?.email || ""}
+          quota={quota}
+          quotaLoading={quotaLoading}
+          upgradeRequired={upgradeRequired}
+          quotaError={quotaError}
+          onCloseUpgrade={() => setUpgradeRequired(false)}
+          onUpgraded={refreshQuota}
+          onRetry={() => (lastQuestion ? send(lastQuestion) : null)}
+        />
+        <div className="fm-chat-intro">
+          <div className="fm-chat-icon">AI</div>
+          <div>
+            <b>Auron CFO Copilot</b>
+            <p>Live forecast, payroll affordability, and cash scenario answers</p>
+          </div>
+        </div>
+        <div className="fm-prompts">
+          {suggestedQuestions.map((question) => (
+            <button
+              key={question}
+              type="button"
+              disabled={loading}
+              onClick={() => {
+                setQ(question);
+                send(question);
+              }}
+            >
+              {question}
+            </button>
+          ))}
+        </div>
+        <div className="fm-chat-history" ref={historyRef} aria-live="polite">
+          {history.map((item) => (
+            <div className="fm-message" key={item.id}>
+              <b>You</b>
+              <p>{item.q}</p>
+              <b>Auron CFO Copilot</b>
+              <p style={{ whiteSpace: "pre-line" }}>{item.answer}</p>
+              {item.sources?.length > 0 && (
+                <small>
+                  Sources:{" "}
+                  {item.sources
+                    .map((source) => source.reference_label || source.source_type)
+                    .join(", ")}
+                </small>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="fm-chat-input">
+          <input
+            value={q}
+            disabled={loading}
+            onChange={(event) => setQ(event.target.value)}
+            onKeyDown={(event) => event.key === "Enter" && send()}
+            placeholder="Ask a financial question..."
+          />
+          <button
+            type="button"
+            className="fm-button"
+            disabled={loading}
+            onClick={() => send()}
+          >
+            {loading ? "Asking..." : "Send"}
+          </button>
+        </div>
+      </Panel>
+    </>
+  );
 }
 
 function Content({ path, user }) {
