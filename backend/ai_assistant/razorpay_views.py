@@ -891,11 +891,8 @@ def verify_public_payment(request):
     # ----------------------------------------------
 
     registration_url = (
-
         f"{settings.FRONTEND_URL.rstrip('/')}"
-
         f"/register?token={purchase.registration_token}"
-
     )
 
     email_sent = False
@@ -959,7 +956,11 @@ def verify_public_payment(request):
             type(exc).__name__
         )
 
-    return JsonResponse({
+    # ----------------------------------------------
+    # FINAL RESPONSE
+    # ----------------------------------------------
+
+    response_data = {
 
         "status": "success",
 
@@ -967,20 +968,30 @@ def verify_public_payment(request):
 
         "email_sent": email_sent,
 
-        "message": (
-
-            "Payment verified successfully. "
-
-            "A registration link has been sent to your email."
-
-            if email_sent else
-
-            "Payment verified successfully, but the registration email "
-
-            "could not be sent. Please contact support."
-
-        ),
-
         "plan": purchase.plan,
 
-    })
+    }
+
+    if email_sent:
+
+        response_data["message"] = (
+            "Payment verified successfully. "
+            "Registration email sent."
+        )
+
+    else:
+
+        response_data["message"] = (
+            "Payment verified successfully, but email delivery failed."
+        )
+
+        # Return registration URL only in Razorpay Test Mode
+        if KEY_ID.startswith("rzp_test_"):
+
+            response_data["registration_url"] = registration_url
+
+            response_data["message"] += (
+                " Use the registration link provided for testing."
+            )
+
+    return JsonResponse(response_data)
