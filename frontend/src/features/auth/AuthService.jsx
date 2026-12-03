@@ -1,11 +1,16 @@
 
 
 
+// const API_URL = (
+//   import.meta.env.VITE_API_URL ||
+//   `http://${typeof window !== "undefined" ? window.location.hostname : "localhost"}:8000/api`
+// ).replace(/\/$/, "");
+
+
 const API_URL = (
   import.meta.env.VITE_API_URL ||
-  `http://${typeof window !== "undefined" ? window.location.hostname : "localhost"}:8000/api`
+  "https://auron-cfo-backend.onrender.com/api"
 ).replace(/\/$/, "");
-
 
 // Get CSRF token from Django cookie
 const getCSRFToken = () => {

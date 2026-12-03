@@ -906,7 +906,7 @@ def verify_public_payment(request):
 
     try:
 
-        send_mail(
+        email_count = send_mail(
 
             subject="Complete Your Auron CFO Copilot Registration",
 
@@ -950,7 +950,7 @@ def verify_public_payment(request):
 
         )
 
-        email_sent = True
+        email_sent = email_count > 0
 
     except Exception as exc:
 

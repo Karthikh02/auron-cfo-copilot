@@ -203,14 +203,21 @@ export default function LandingPage() {
             setCheckoutLoading(true);
 
             // Backend verifies payment before sending registration email.
-            await verifyPublicPayment(response);
+            const verification = await verifyPublicPayment(response);
 
             setCheckoutOpen(false);
             setCheckoutEmail("");
 
-            alert(
-              "Payment verified successfully! Please check your email for the registration link."
-            );
+            if (verification?.email_sent) {
+              alert(
+                "Payment verified successfully! Please check your email for the registration link."
+              );
+            } else {
+              alert(
+                verification?.message ||
+                  "Payment verified successfully, but the registration email could not be sent. Please contact support."
+              );
+            }
           } catch (error) {
             console.error("Payment verification error:", error);
 
