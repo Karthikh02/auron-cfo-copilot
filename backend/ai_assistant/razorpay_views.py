@@ -7,6 +7,8 @@ import logging
 
 from datetime import timedelta
 from pathlib import Path
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
 
 import razorpay
 
@@ -15,7 +17,6 @@ from dotenv import load_dotenv
 from django.conf import settings
 from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
-from django.core.mail import send_mail
 from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
@@ -54,6 +55,13 @@ load_dotenv()
 
 KEY_ID = os.getenv("RAZORPAY_KEY_ID", "").strip()
 KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "").strip()
+
+RESEND_API_KEY = os.getenv("RESEND_API_KEY", "").strip()
+
+DEFAULT_FROM_EMAIL = os.getenv(
+    "DEFAULT_FROM_EMAIL",
+    getattr(settings, "DEFAULT_FROM_EMAIL", "")
+).strip()
 
 PRO_PRICE = int(os.getenv("PRO_PRICE_PAISE", "29900"))
 
@@ -96,6 +104,112 @@ def parse_json_body(request):
 
     except (json.JSONDecodeError, UnicodeDecodeError):
         return None
+
+
+# --------------------------------------------------
+# RESEND EMAIL HELPER
+# --------------------------------------------------
+
+def send_registration_email(
+    recipient_email,
+    plan,
+    registration_url
+):
+    """
+    Send registration email through Resend HTTPS API.
+    This avoids SMTP restrictions on Render Free.
+    """
+
+    if not RESEND_API_KEY:
+        raise ValueError(
+            "RESEND_API_KEY is not configured."
+        )
+
+    if not DEFAULT_FROM_EMAIL:
+        raise ValueError(
+            "DEFAULT_FROM_EMAIL is not configured."
+        )
+
+    email_message = (
+        f"Hello,\n\n"
+        f"Your payment for the Auron CFO Copilot "
+        f"{plan.title()} plan has been verified.\n\n"
+        f"Please complete your organisation registration "
+        f"using the link below:\n\n"
+        f"{registration_url}\n\n"
+        f"This registration link expires in 24 hours "
+        f"and can only be used once.\n\n"
+        f"After registration, your organisation will be "
+        f"submitted for administrator approval.\n\n"
+        f"Your subscription will be activated after approval.\n\n"
+        f"Thank you,\n"
+        f"Alpha Auron Team"
+    )
+
+    email_payload = {
+        "from": DEFAULT_FROM_EMAIL,
+        "to": [recipient_email],
+        "subject": "Complete Your Auron CFO Copilot Registration",
+        "text": email_message,
+    }
+
+    request = Request(
+        "https://api.resend.com/emails",
+        data=json.dumps(email_payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {RESEND_API_KEY}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+
+    try:
+
+        with urlopen(request, timeout=20) as response:
+
+            response_data = json.loads(
+                response.read().decode("utf-8")
+            )
+
+            if response.status not in (200, 201):
+                raise ValueError(
+                    "Resend returned an unsuccessful response."
+                )
+
+            if not response_data.get("id"):
+                raise ValueError(
+                    "Resend did not return an email ID."
+                )
+
+            logger.info(
+                "Registration email accepted by Resend. Email ID: %s",
+                response_data.get("id")
+            )
+
+            return True
+
+    except HTTPError as exc:
+
+        error_body = exc.read().decode(
+            "utf-8",
+            errors="replace"
+        )
+
+        logger.error(
+            "RESEND API HTTP ERROR: %s - %s",
+            exc.code,
+            error_body
+        )
+
+        raise
+
+    except URLError:
+
+        logger.exception(
+            "RESEND NETWORK CONNECTION FAILED"
+        )
+
+        raise
 
 
 # --------------------------------------------------
@@ -898,56 +1012,16 @@ def verify_public_payment(request):
     email_sent = False
 
     # ----------------------------------------------
-    # SEND REGISTRATION EMAIL
+    # SEND REGISTRATION EMAIL USING RESEND
     # ----------------------------------------------
 
     try:
 
-        email_count = send_mail(
-
-            subject="Complete Your Auron CFO Copilot Registration",
-
-            message=(
-
-                f"Hello,\n\n"
-
-                f"Your payment for the Auron CFO Copilot "
-
-                f"{purchase.plan.title()} plan has been verified.\n\n"
-
-                f"Please complete your organisation registration "
-
-                f"using the link below:\n\n"
-
-                f"{registration_url}\n\n"
-
-                f"This registration link expires in 24 hours "
-
-                f"and can only be used once.\n\n"
-
-                f"After registration, your organisation will be "
-
-                f"submitted for administrator approval.\n\n"
-
-                f"Your subscription will be activated after approval.\n\n"
-
-                f"Thank you,\n"
-
-                f"Alpha Auron Team"
-
-            ),
-
-            from_email=settings.DEFAULT_FROM_EMAIL,
-
-            recipient_list=[
-                purchase.customer_email
-            ],
-
-            fail_silently=False,
-
+        email_sent = send_registration_email(
+            recipient_email=purchase.customer_email,
+            plan=purchase.plan,
+            registration_url=registration_url,
         )
-
-        email_sent = email_count > 0
 
     except Exception as exc:
 
