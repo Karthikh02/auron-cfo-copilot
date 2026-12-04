@@ -9,10 +9,16 @@ from accounts.views import (
     AcceptEmployeeInvitationView,
     LogoutView,
     CurrentUserProfileView,
+    DemoAccountSetupView,
     EmployeeListView,
     EmployeeUpdateView,
     EmployeeStatusUpdateView,
     OnboardingProgressView,
+)
+from accounts.superadmin_views import (
+    SuperAdminModelCatalogView,
+    SuperAdminModelRecordsView,
+    SuperAdminModelRecordDetailView,
 )
 
 urlpatterns = [
@@ -43,6 +49,11 @@ urlpatterns = [
         "profile/",
         CurrentUserProfileView.as_view(),
         name="current-user-profile"
+    ),
+    path(
+        "demo-setup/<str:token>/",
+        DemoAccountSetupView.as_view(),
+        name="demo-account-setup",
     ),
 
     # --------------------------------
@@ -97,5 +108,24 @@ urlpatterns = [
     ResendLoginOTPView.as_view(),
     name="resend-login-otp"
 ),
+
+    # --------------------------------
+    # Super Admin Console APIs
+    # --------------------------------
+    path(
+        "superadmin/models/",
+        SuperAdminModelCatalogView.as_view(),
+        name="superadmin-model-catalog",
+    ),
+    path(
+        "superadmin/models/<str:model_key>/records/",
+        SuperAdminModelRecordsView.as_view(),
+        name="superadmin-model-records",
+    ),
+    path(
+        "superadmin/models/<str:model_key>/records/<str:pk>/",
+        SuperAdminModelRecordDetailView.as_view(),
+        name="superadmin-model-record-detail",
+    ),
 
 ]

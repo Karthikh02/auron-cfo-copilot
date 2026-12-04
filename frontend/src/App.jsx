@@ -16,6 +16,7 @@ import Login from "./features/auth/Login";
 import Register from "./features/auth/Register";
 import LandingPage from "./features/landing/LandingPage";
 import AcceptInvitation from "./features/auth/AcceptInvitation";
+import DemoAccountSetup from "./features/auth/DemoAccountSetup";
 
 // Dashboard pages
 import BusinessOwnerDashboard from "./features/dashboard/BusinessOwnerDashboard";
@@ -50,17 +51,10 @@ function RequireAuth({ children }) {
   const [error, setError] = useState(false);
 
   useEffect(() => {
-    if (location.state?.user) {
-      setUser(location.state.user);
-      setLoading(false);
-      return;
-    }
+    if (location.state?.user) return;
 
     const getProfile = async () => {
       try {
-        setLoading(true);
-        setError(false);
-
         const data = await apiRequest("/accounts/profile/");
 
         setUser(data);
@@ -119,12 +113,33 @@ function RequirePermission({ permission, children }) {
   return children;
 }
 
+function RequirePlatformAdmin({ children }) {
+  const location = useLocation();
+  const user = location.state?.user;
+
+  if (!user?.is_superuser) {
+    return (
+      <Navigate
+        to="/dashboard"
+        replace
+        state={{ user }}
+      />
+    );
+  }
+
+  return children;
+}
+
 
 // Role-based dashboard selection
 function DashboardByRole() {
   const location = useLocation();
 
   const user = location.state?.user;
+
+  if (user?.is_superuser) {
+    return <Navigate to="/admin" replace state={{ user }} />;
+  }
 
   const role =
     user?.organizations?.[0]?.role?.toLowerCase();
@@ -149,6 +164,7 @@ function App() {
         <Route path="/features" element={<LandingPage />} />
         <Route path="/how-it-works" element={<LandingPage />} />
         <Route path="/pricing" element={<LandingPage />} />
+        <Route path="/demo-request" element={<LandingPage />} />
         <Route path="/faq" element={<LandingPage />} />
 
         <Route path="/login" element={<Login />} />
@@ -160,6 +176,11 @@ function App() {
         <Route
           path="/accept-invitation/:token"
           element={<AcceptInvitation />}
+        />
+
+        <Route
+          path="/demo-setup/:token"
+          element={<DemoAccountSetup />}
         />
 
 
@@ -199,7 +220,13 @@ function App() {
         {/* Super Admin */}
         <Route
           path="/admin"
-          element={<SuperAdminDashboard />}
+          element={
+            <RequireAuth>
+              <RequirePlatformAdmin>
+                <SuperAdminDashboard />
+              </RequirePlatformAdmin>
+            </RequireAuth>
+          }
         />
 
 

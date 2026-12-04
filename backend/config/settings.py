@@ -174,7 +174,7 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 FRONTEND_URL = os.getenv(
     "FRONTEND_URL",
-    "https://super-mermaid-4e7d51.netlify.app"
+    "http://localhost:5173"
 )
 
 

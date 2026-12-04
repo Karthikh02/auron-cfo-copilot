@@ -7,6 +7,7 @@ from .razorpay_views import (
     verify_payment,
     create_public_order,
     verify_public_payment,
+    ResendPublicRegistrationEmailView,
 )
 
 urlpatterns = [
@@ -22,4 +23,9 @@ urlpatterns = [
     # New public paid-first checkout endpoints
     path('billing/public/create-order/', create_public_order, name='ai-public-create-order'),
     path('billing/public/verify-payment/', verify_public_payment, name='ai-public-verify-payment'),
+    path(
+        'billing/purchases/<uuid:purchase_id>/resend-registration/',
+        ResendPublicRegistrationEmailView.as_view(),
+        name='ai-resend-registration-email',
+    ),
 ]

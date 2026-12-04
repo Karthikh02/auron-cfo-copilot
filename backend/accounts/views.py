@@ -18,9 +18,12 @@ from django.shortcuts import get_object_or_404
 # Python imports
 import secrets
 from datetime import timedelta
+from uuid import UUID
 
 # Django configuration and utilities
 from django.conf import settings
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.contrib.auth import login, logout
 from django.contrib.auth.hashers import make_password, check_password
 from django.core.mail import send_mail
@@ -52,6 +55,7 @@ from organizations.models import (
     FinancialAccount,
     OpeningBalance,
     TransactionCategory,
+    DemoAccountSetup,
 )
 
 # Import models
@@ -117,6 +121,131 @@ def get_membership_details(membership, request):
 # --------------------------------------------------
 # User Login API
 # --------------------------------------------------
+
+class DemoAccountSetupView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def get_setup(self, token):
+        try:
+            parsed_token = UUID(str(token))
+        except (ValueError, TypeError, AttributeError):
+            return None, Response(
+                {"error": "Invalid setup link."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            setup = DemoAccountSetup.objects.select_related(
+                "user",
+                "organization",
+            ).get(token=parsed_token)
+        except DemoAccountSetup.DoesNotExist:
+            return None, Response(
+                {"error": "This setup link is invalid or has been replaced."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if setup.completed_at:
+            return None, Response(
+                {"error": "Workspace setup has already been completed."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        if setup.expires_at <= timezone.now():
+            return None, Response(
+                {"error": "This setup link has expired. Ask the administrator to resend it."},
+                status=status.HTTP_410_GONE,
+            )
+        return setup, None
+
+    def get(self, request, token):
+        setup, error_response = self.get_setup(token)
+        if error_response:
+            return error_response
+        return Response(
+            {
+                "email": setup.user.email,
+                "organization_name": setup.organization.name,
+                "requires_password_setup": setup.requires_password_setup,
+                "expires_at": setup.expires_at,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    def post(self, request, token):
+        try:
+            parsed_token = UUID(str(token))
+        except (ValueError, TypeError, AttributeError):
+            return Response(
+                {"error": "Invalid setup link."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            try:
+                setup = DemoAccountSetup.objects.select_for_update().select_related(
+                    "user",
+                    "organization",
+                ).get(token=parsed_token)
+            except DemoAccountSetup.DoesNotExist:
+                return Response(
+                    {"error": "This setup link is invalid or has been replaced."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            if setup.completed_at:
+                return Response(
+                    {"error": "Workspace setup has already been completed."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if setup.expires_at <= timezone.now():
+                return Response(
+                    {"error": "This setup link has expired. Ask the administrator to resend it."},
+                    status=status.HTTP_410_GONE,
+                )
+
+            membership = OrganisationMembership.objects.select_for_update().filter(
+                user=setup.user,
+                organization=setup.organization,
+            ).first()
+            if not membership:
+                return Response(
+                    {"error": "The workspace membership is missing. Contact support."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            if setup.requires_password_setup:
+                password = request.data.get("password")
+                if not isinstance(password, str) or not password:
+                    return Response(
+                        {"password": ["A password is required."]},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                try:
+                    validate_password(password, user=setup.user)
+                except DjangoValidationError as exc:
+                    return Response(
+                        {"password": exc.messages},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                setup.user.set_password(password)
+                setup.user.is_active = True
+                setup.user.save(update_fields=["password", "is_active"])
+
+            membership.status = "active"
+            membership.joined_at = timezone.now()
+            membership.save(update_fields=["status", "joined_at", "updated_at"])
+            setup.completed_at = timezone.now()
+            setup.save(update_fields=["completed_at"])
+
+        return Response(
+            {
+                "message": "Workspace setup is complete. Sign in with your email and password.",
+                "email": setup.user.email,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
 class LoginView(APIView):
 
     permission_classes = [permissions.AllowAny]
@@ -222,6 +351,9 @@ class EmployeeInvitationView(APIView):
                 {"message": "Only Business Owner can invite employees."},
                 status=status.HTTP_403_FORBIDDEN
             )
+
+        from organizations.subscriptions import check_resource_limit
+        check_resource_limit(organization, "users")
 
         serializer = EmployeeInvitationSerializer(
             data=request.data,
@@ -414,6 +546,7 @@ class CurrentUserProfileView(APIView):
                 "first_name": user.first_name,
                 "last_name": user.last_name,
                 "full_name": user.get_full_name(),
+                "is_superuser": user.is_superuser,
                 "organizations": organizations,
             },
             status=status.HTTP_200_OK
@@ -1176,7 +1309,7 @@ class VerifyLoginOTPView(APIView):
                 "department"
             )
 
-            if not memberships.exists():
+            if not memberships.exists() and not user.is_superuser:
                 return Response(
                     {"message": "No active approved organization membership."},
                     status=status.HTTP_403_FORBIDDEN
@@ -1198,6 +1331,7 @@ class VerifyLoginOTPView(APIView):
                     "user_id": user.id,
                     "email": user.email,
                     "full_name": user.get_full_name(),
+                    "is_superuser": user.is_superuser,
                     "organizations": organizations
                 },
                 status=status.HTTP_200_OK

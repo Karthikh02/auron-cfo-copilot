@@ -100,6 +100,9 @@ export default function AIQuotaBox({
     setPaying(true);
     setStatusMsg("");
 
+    const targetPlan = quota?.plan === "growth" ? "business" : "growth";
+    const targetLabel = targetPlan === "business" ? "Business Plan (30 Days)" : "Growth Plan (30 Days)";
+
     try {
       const order = await apiRequest("/ai/billing/create-order/", {
         method: "POST",
@@ -109,7 +112,7 @@ export default function AIQuotaBox({
         },
         body: JSON.stringify({
           email: customerEmail,
-          plan: "pro",
+          plan: targetPlan,
         }),
       });
       const orderPrice = new Intl.NumberFormat("en-IN", {
@@ -123,7 +126,7 @@ export default function AIQuotaBox({
         amount: order.amount,
         currency: order.currency || "INR",
         name: "Auron CFO Copilot",
-        description: `AI Assistant Pro Plan (30 Days) - ${orderPrice}`,
+        description: `${targetLabel} - ${orderPrice}`,
         order_id: order.order_id,
         prefill: { email: customerEmail },
         theme: { color: "#ed3448" },
@@ -138,7 +141,7 @@ export default function AIQuotaBox({
                   "X-Organisation-ID": String(orgId),
                 },
                 body: JSON.stringify({
-                  plan: "pro",
+                  plan: targetPlan,
                   razorpay_order_id: response.razorpay_order_id,
                   razorpay_payment_id: response.razorpay_payment_id,
                   razorpay_signature: response.razorpay_signature,
@@ -149,7 +152,7 @@ export default function AIQuotaBox({
             if (verified?.status === "success") {
               setManualPopupOpen(false);
               if (onCloseUpgrade) onCloseUpgrade();
-              setStatusMsg("Pro plan activated!");
+              setStatusMsg(`${targetPlan.charAt(0).toUpperCase() + targetPlan.slice(1)} plan activated!`);
               if (onUpgraded) await onUpgraded();
               if (onRetry) await onRetry();
             } else {

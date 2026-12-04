@@ -36,6 +36,9 @@ class FinancialImportUploadView(generics.CreateAPIView):
                 "You do not have access to this organization."
             )
 
+        from organizations.subscriptions import check_resource_limit
+        check_resource_limit(organization, "imports")
+
         # Save the uploaded file
         import_record = serializer.save(
             uploaded_by=request.user

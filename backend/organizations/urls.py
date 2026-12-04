@@ -22,6 +22,10 @@ from organizations.views import (
     BranchDetailView,
     OrganizationLogoUploadView,
     OrganizationProfileUpdateView,
+    OrganizationSubscriptionView,
+    DemoRequestCreateView,
+    DemoRequestListView,
+    DemoRequestApprovalView,
 )
 
 urlpatterns = [
@@ -114,6 +118,26 @@ urlpatterns = [
         "profile/",
         OrganizationProfileUpdateView.as_view(),
         name="organization-profile-update",
+    ),
+    path(
+        "subscription/",
+        OrganizationSubscriptionView.as_view(),
+        name="organization-subscription",
+    ),
+    path(
+        "demo-requests/",
+        DemoRequestCreateView.as_view(),
+        name="demo-request-create",
+    ),
+    path(
+        "demo-requests/list/",
+        DemoRequestListView.as_view(),
+        name="demo-request-list",
+    ),
+    path(
+        "demo-requests/<int:request_id>/approval/",
+        DemoRequestApprovalView.as_view(),
+        name="demo-request-approval",
     ),
 ]
 

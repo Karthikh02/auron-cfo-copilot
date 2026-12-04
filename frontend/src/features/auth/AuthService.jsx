@@ -1,16 +1,16 @@
 
 
 
-// const API_URL = (
-//   import.meta.env.VITE_API_URL ||
-//   `http://${typeof window !== "undefined" ? window.location.hostname : "localhost"}:8000/api`
-// ).replace(/\/$/, "");
-
-
 const API_URL = (
   import.meta.env.VITE_API_URL ||
-  "https://auron-cfo-backend.onrender.com/api"
+  `http://${typeof window !== "undefined" ? window.location.hostname : "localhost"}:8000/api`
 ).replace(/\/$/, "");
+
+
+// const API_URL = (
+//   import.meta.env.VITE_API_URL ||
+//   "https://auron-cfo-backend.onrender.com/api"
+// ).replace(/\/$/, "");
 
 // Get CSRF token from Django cookie
 const getCSRFToken = () => {
@@ -103,20 +103,25 @@ export const apiRequest = async (endpoint, options = {}) => {
     const match = rawText.match(/<title>([^<]+)<\/title>/i);
 
     throw new Error(
-      `HTTP ${response.status}: ${
-        match ? match[1].trim() : rawText.slice(0, 140)
+      `HTTP ${response.status}: ${match ? match[1].trim() : rawText.slice(0, 140)
       }`
     );
   }
 
   if (!response.ok) {
-    throw new Error(
+    const detail =
+      typeof data.detail === "string"
+        ? data.detail
+        : data.detail?.detail || data.detail?.error;
+    const error = new Error(
       data.message ||
-      data.detail ||
-      data.error ||
-      JSON.stringify(data) ||
+      detail ||
+      (typeof data.error === "string" ? data.error : JSON.stringify(data)) ||
       "API request failed"
     );
+    error.status = response.status;
+    error.responseData = data;
+    throw error;
   }
 
   return data;

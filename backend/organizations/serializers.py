@@ -1,3 +1,5 @@
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
 from django.http import HttpResponse
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
@@ -12,6 +14,7 @@ from organizations.models import (
     OpeningBalance,
     Department,
     OrganizationFinancialSettings,
+    DemoRequest,
 )
 
 from accounts.models import Role, OrganisationMembership
@@ -447,3 +450,81 @@ class OrganizationUpdateSerializer(serializers.ModelSerializer):
             "employee_count",
             "finance_contact",
         ]
+
+
+class DemoRequestSerializer(serializers.ModelSerializer):
+    owner_email = serializers.EmailField(source="business_email", required=False)
+    business_email = serializers.EmailField(required=False)
+    phone_number = serializers.CharField(
+        max_length=32, required=False, allow_blank=True, default=""
+    )
+
+    def validate(self, attrs):
+        if not attrs.get("business_email"):
+            raise serializers.ValidationError(
+                {"owner_email": ["Owner email is required."]}
+            )
+        return attrs
+
+    class Meta:
+        model = DemoRequest
+        fields = [
+            "id",
+            "business_email",
+            "owner_email",
+            "full_name",
+            "company_name",
+            "phone_number",
+            "business_type",
+            "team_size",
+            "primary_focus",
+            "notes",
+            "status",
+            "rejection_reason",
+            "reviewed_at",
+            "created_at",
+        ]
+        read_only_fields = [
+            "id",
+            "status",
+            "rejection_reason",
+            "reviewed_at",
+            "created_at",
+        ]
+
+
+class DemoWorkspaceSettingsSerializer(serializers.Serializer):
+    business_type = serializers.CharField(max_length=100)
+    industry = serializers.CharField(max_length=100)
+    country = serializers.CharField(max_length=100)
+    base_currency = serializers.CharField(max_length=10)
+    financial_year_start = serializers.DateField()
+    timezone = serializers.CharField(max_length=100)
+    employee_count = serializers.IntegerField(min_value=0, required=False, default=0)
+
+    def validate_timezone(self, value):
+        try:
+            ZoneInfo(value)
+        except ZoneInfoNotFoundError as exc:
+            raise serializers.ValidationError("Enter a valid IANA timezone.") from exc
+        return value
+
+
+class DemoRequestApprovalSerializer(serializers.Serializer):
+    action = serializers.ChoiceField(
+        choices=["approve", "provision", "reject", "resend_setup"],
+    )
+    organization = DemoWorkspaceSettingsSerializer(required=False)
+    rejection_reason = serializers.CharField(required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        action = attrs["action"]
+        if action in ("approve", "provision") and "organization" not in attrs:
+            raise serializers.ValidationError({
+                "organization": "Organization settings are required to provision demo access."
+            })
+        if action == "reject" and not attrs.get("rejection_reason", "").strip():
+            raise serializers.ValidationError({
+                "rejection_reason": "Please provide a reason for rejection."
+            })
+        return attrs

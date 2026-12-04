@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import MainLayout from "../../components/layout/MainLayout";
 import { apiRequest } from "../auth/AuthService";
+import DemoAccessSummary from "./DemoAccessSummary";
 
 function BusinessOwnerDashboard() {
   const location = useLocation();
@@ -243,6 +244,8 @@ function BusinessOwnerDashboard() {
             {loading ? "Refreshing..." : "↻ Refresh Dashboard"}
           </button>
         </section>
+
+        <DemoAccessSummary user={user} />
 
         {/* ERROR MESSAGE */}
         {error && (

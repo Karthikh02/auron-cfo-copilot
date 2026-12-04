@@ -26,6 +26,8 @@ from accounts.models import OrganisationMembership
 from transactions.models import Transaction
 from .models import FinanceRecord
 from .serializers import FinanceRecordSerializer
+from .export_utils import render_finance_report
+from organizations.subscriptions import require_feature
 
 class OrgFinanceView(APIView):
     permission_classes = [permissions.IsAuthenticated]
@@ -41,11 +43,18 @@ class OrgFinanceView(APIView):
         return org
 
 class FinanceRecordListCreate(OrgFinanceView):
+    def _enforce_record_plan(self, org, kind):
+        if kind in ('receivable', 'payable'):
+            require_feature(org, 'ar_ap_analysis', 'Receivables and payables tracking requires the Growth plan (₹3,999/month) or higher.')
+        elif kind == 'budget':
+            require_feature(org, 'budget_vs_actual', 'Budget vs actual tracking requires the Growth plan (₹3,999/month) or higher.')
+
     def get(self, request):
         org=self.get_org(request); qs=FinanceRecord.objects.filter(organization=org)
         kind=request.query_params.get('type')
         if kind:
             if kind not in dict(FinanceRecord.TYPES): raise ValidationError({'type':'Invalid record type.'})
+            self._enforce_record_plan(org, kind)
             qs=qs.filter(record_type=kind)
         period=request.query_params.get('period')
         if period: qs=qs.filter(period=period)
@@ -54,6 +63,7 @@ class FinanceRecordListCreate(OrgFinanceView):
         return Response(FinanceRecordSerializer(qs, many=True).data)
     def post(self, request):
         org=self.get_org(request, request.data); payload=request.data.copy(); payload['organization']=org.id
+        self._enforce_record_plan(org, payload.get('record_type'))
         s=FinanceRecordSerializer(data=payload); s.is_valid(raise_exception=True); s.save(created_by=request.user)
         return Response(s.data,status=status.HTTP_201_CREATED)
 
@@ -84,6 +94,7 @@ class FinanceAnalytics(OrgFinanceView):
 class FinanceSimulator(OrgFinanceView):
     def post(self, request):
         org=self.get_org(request)
+        require_feature(org, 'simulator', 'What-if financial simulator requires the Growth plan (₹3,999/month) or higher.')
         try:
             revenue=Decimal(str(request.data.get('revenue_change_pct',0))); expense=Decimal(str(request.data.get('expense_change_pct',0)))
         except InvalidOperation:
@@ -96,7 +107,9 @@ class FinanceSimulator(OrgFinanceView):
 
 class FinanceAlerts(OrgFinanceView):
     def get(self, request):
-        org=self.get_org(request); today=timezone.localdate(); alerts=[]
+        org=self.get_org(request)
+        require_feature(org, 'alerts', 'Financial alerts and notifications require the Growth plan (₹3,999/month) or higher.')
+        today=timezone.localdate(); alerts=[]
         for r in FinanceRecord.objects.filter(organization=org,record_type__in=['receivable','payable']).exclude(status__in=['paid','received','closed']):
             outstanding=r.outstanding
             if outstanding<=0: continue
@@ -109,16 +122,20 @@ class FinanceAlerts(OrgFinanceView):
 class FinanceReport(OrgFinanceView):
     def get(self, request):
         org=self.get_org(request); kind=request.query_params.get('type','all')
+        fmt=(request.query_params.get('format') or 'csv').lower().strip()
+        if fmt == 'excel':
+            fmt = 'xlsx'
+        if fmt not in ('csv', 'xlsx', 'pdf'):
+            raise ValidationError({'format': 'Invalid export format. Use csv, xlsx, or pdf.'})
+        if fmt in ('xlsx', 'pdf'):
+            require_feature(org, 'pdf_excel_export', 'PDF and Excel report exports require the Growth plan (₹3,999/month) or higher.')
         qs=FinanceRecord.objects.filter(organization=org)
         if kind not in [key for key, _ in FinanceRecord.TYPES] + ['all']:
             raise ValidationError({'type':'Invalid report type.'})
         if kind in dict(FinanceRecord.TYPES): qs=qs.filter(record_type=kind)
         period=request.query_params.get('period')
         if period: qs=qs.filter(period=period)
-        response=HttpResponse(content_type='text/csv'); response['Content-Disposition']=f'attachment; filename="auron-{kind}-report.csv"'
-        writer=csv.writer(response); writer.writerow(['Type','Name','Reference','Date','Due date','Period','Department','Amount','Paid amount','Outstanding','Status'])
-        for r in qs.iterator(): writer.writerow([r.record_type,r.name,r.reference,r.document_date,r.due_date,r.period,r.department,r.amount,r.paid_amount,r.outstanding,r.status])
-        return response
+        return render_finance_report(org, kind, period, fmt, qs)
 
 from collections import defaultdict
 from decimal import ROUND_HALF_UP
@@ -236,6 +253,7 @@ class FinanceManagementIntelligence(APIView):
         org = get_object_or_404(Organization, id=org_id, approval_status="approved")
         if not OrganisationMembership.objects.filter(user=request.user, organization=org, status="active").exists():
             return Response({"error": "You do not have access to this organisation."}, status=status.HTTP_403_FORBIDDEN)
+        require_feature(org, "advanced_intelligence", "Management intelligence requires the Business plan (₹9,999/month) or higher.")
         from ai_assistant.mgmt_intel import build_management_intelligence
         return Response(build_management_intelligence(org), status=status.HTTP_200_OK)
 
@@ -696,6 +714,7 @@ class FinanceAdvancedIntelligenceView(OrgFinanceView):
 
     def get(self, request):
         org = self.get_org(request)
+        require_feature(org, "advanced_intelligence", "Advanced financial intelligence requires the Business plan (₹9,999/month) or higher.")
         today = timezone.now().date()
         txs = list(Transaction.objects.filter(organization=org).select_related("category", "branch").order_by("transaction_date", "id"))
         recs = list(FinanceRecord.objects.filter(organization=org))

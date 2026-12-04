@@ -3,6 +3,8 @@ import ManagementIntelligencePanel from "./ManagementIntelligencePanel";
 import EnterprisePanel from "./EnterprisePanel";
 import AIQuotaBox from "./AIQuotaBox";
 import { useQuota } from "./useAIQuota";
+import SubscriptionBilling, { PlanGateBanner } from "./SubscriptionBilling";
+import { useSubscription } from "./useSubscription";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest } from "../auth/AuthService";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -529,6 +531,8 @@ function Overview({ user }) {
 
 function Forecast({ user }) {
   const { organizationId, accounts, openingBalances, transactions, analytics, loading, error, refresh } = useFinanceSnapshot(user);
+  const { hasFeature } = useSubscription(organizationId);
+  const can6090 = hasFeature("forecast_60_90");
   const [horizonDays, setHorizonDays] = useState(30);
   const [records, setRecords] = useState([]);
   const [recLoading, setRecLoading] = useState(false);
@@ -679,10 +683,13 @@ function Forecast({ user }) {
               className={horizonDays === d ? "fm-button" : "fm-button fm-button-secondary"}
               onClick={() => setHorizonDays(d)}
             >
-              {d}-day
+              {d}-day{d > 30 && !can6090 ? " (Growth+)" : ""}
             </button>
           ))}
         </div>
+        {horizonDays > 30 && !can6090 && (
+          <PlanGateBanner user={user} requiredPlan="growth" featureName={`${horizonDays}-day cash-flow forecast`} compact />
+        )}
         <div className="fm-form-grid">
           <label>
             Collection rate (%)
@@ -736,6 +743,8 @@ function Forecast({ user }) {
 
 function Simulator({ user }) {
   const { organizationId } = useFinanceSnapshot(user);
+  const { hasFeature } = useSubscription(organizationId);
+  const simulatorAllowed = hasFeature("simulator");
   const [revPct, setRevPct] = useState("10");
   const [expPct, setExpPct] = useState("0");
   const [result, setResult] = useState(null);
@@ -772,6 +781,9 @@ function Simulator({ user }) {
   return (
     <>
       <Head title="What-if Simulator" desc="Compare current-month baseline vs projected revenue and expense changes." />
+      {!simulatorAllowed && (
+        <PlanGateBanner user={user} requiredPlan="growth" featureName="What-if Financial Simulator" />
+      )}
       {error && <p className="fm-warning">{error}</p>}
       <Panel title="Scenario assumptions">
         <form onSubmit={runSimulation} className="fm-form-grid">
@@ -807,17 +819,42 @@ function Simulator({ user }) {
 }
 function Reports({ user }) {
   const { organizationId } = useFinanceSnapshot(user);
+  const { hasFeature } = useSubscription(organizationId);
+  const canPdfExcel = hasFeature("pdf_excel_export");
   const reportTypes = [
-    { key: "all", label: "All finance operations records" },
-    { key: "receivable", label: "Receivables ageing and invoices" },
-    { key: "payable", label: "Payables ageing and bills" },
-    { key: "payroll", label: "Payroll cost summary" },
-    { key: "budget", label: "Budget versus actual" },
+    {
+      key: "all",
+      label: "All finance operations records",
+      description: "A complete export of your finance records",
+    },
+    {
+      key: "receivable",
+      label: "Receivables ageing and invoices",
+      description: "Customer invoices, balances and ageing",
+    },
+    {
+      key: "payable",
+      label: "Payables ageing and bills",
+      description: "Supplier bills, payments and due amounts",
+    },
+    {
+      key: "payroll",
+      label: "Payroll cost summary",
+      description: "Payroll costs and employee summaries",
+    },
+    {
+      key: "budget",
+      label: "Budget versus actual",
+      description: "Compare planned budgets with actuals",
+    },
   ];
   const [kind, setKind] = useState("all");
+  const [format, setFormat] = useState("csv");
   const [period, setPeriod] = useState("");
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState("");
+  const selectedReport =
+    reportTypes.find((report) => report.key === kind) || reportTypes[0];
 
   const downloadReport = async () => {
     if (!organizationId) return;
@@ -825,18 +862,25 @@ function Reports({ user }) {
     setError("");
     try {
       const base = (import.meta.env.VITE_API_URL || `http://${window.location.hostname}:8000/api`).replace(/\/$/, "");
-      const params = new URLSearchParams({ type: kind, organization_id: String(organizationId) });
+      const params = new URLSearchParams({ type: kind, format, organization_id: String(organizationId) });
       if (period.trim()) params.set("period", period.trim());
       const res = await fetch(`${base}/finance/reports/export/?${params.toString()}`, {
         credentials: "include",
         headers: { "X-Organisation-ID": String(organizationId) },
       });
-      if (!res.ok) throw new Error(`Export failed (HTTP ${res.status})`);
+      if (!res.ok) {
+        let msg = `Export failed (HTTP ${res.status})`;
+        try {
+          const errJson = await res.json();
+          msg = errJson?.error || errJson?.detail || msg;
+        } catch {}
+        throw new Error(msg);
+      }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `auron-${kind}-report.csv`;
+      a.download = `auron-${kind}-report.${format}`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -850,43 +894,155 @@ function Reports({ user }) {
 
   return (
     <>
-      <Head title="Reports" desc="Export live finance records from Django to CSV." />
-      {error && <p className="fm-warning">{error}</p>}
-      <Panel title="Report export">
-        <div className="fm-form-grid">
-          <label>
-            Report type
-            <select value={kind} onChange={(e) => setKind(e.target.value)}>
-              {reportTypes.map((r) => (
-                <option key={r.key} value={r.key}>{r.label}</option>
+      <Head title="Reports" desc="Export live finance records in CSV, Excel, or PDF." />
+      <main className="fm-reports-dashboard">
+        <section className="fm-reports-overview">
+          <div className="fm-reports-overview-copy">
+            <span className="fm-reports-eyebrow">REPORTING CENTER</span>
+            <h2>Make your finance data easier to act on.</h2>
+            <p>
+              Select a report, choose a format and export organisation-scoped
+              records.
+            </p>
+          </div>
+          <div className="fm-reports-overview-stats">
+            <div>
+              <strong>{String(reportTypes.length).padStart(2, "0")}</strong>
+              <span>REPORT TYPES</span>
+            </div>
+            <div>
+              <strong>{canPdfExcel ? "CSV · XLSX · PDF" : "CSV"}</strong>
+              <span>YOUR AVAILABLE FORMATS</span>
+            </div>
+          </div>
+        </section>
+
+        {format !== "csv" && !canPdfExcel && (
+          <PlanGateBanner
+            user={user}
+            requiredPlan="growth"
+            featureName="PDF and Excel report exports"
+            compact
+          />
+        )}
+        {error && <p className="fm-warning">{error}</p>}
+
+        <div className="fm-reports-export">
+          <Panel
+            title="Create a report export"
+            action={
+              <span className="fm-reports-panel-tag">
+                {format.toUpperCase()} FORMAT
+              </span>
+            }
+          >
+            <p className="fm-reports-helper">
+              Customize the data you want to download.
+            </p>
+            <div className="fm-form-grid fm-reports-form-grid">
+              <label>
+                Report type
+                <select value={kind} onChange={(e) => setKind(e.target.value)}>
+                  {reportTypes.map((report) => (
+                    <option key={report.key} value={report.key}>
+                      {report.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Export format
+                <select
+                  value={format}
+                  onChange={(e) => setFormat(e.target.value)}
+                >
+                  <option value="csv">CSV (Starter+)</option>
+                  <option value="xlsx">
+                    Excel .xlsx {!canPdfExcel ? "(Growth+)" : ""}
+                  </option>
+                  <option value="pdf">
+                    PDF .pdf {!canPdfExcel ? "(Growth+)" : ""}
+                  </option>
+                </select>
+              </label>
+              <label>
+                Period (optional YYYY-MM)
+                <input
+                  type="month"
+                  value={period}
+                  onChange={(e) => setPeriod(e.target.value)}
+                />
+              </label>
+            </div>
+            <div className="fm-reports-export-footer">
+              <div>
+                <span>Selected report</span>
+                <strong>{selectedReport.label}</strong>
+              </div>
+              <button
+                className="fm-button fm-reports-download"
+                type="button"
+                onClick={downloadReport}
+                disabled={
+                  downloading || (format !== "csv" && !canPdfExcel)
+                }
+              >
+                {downloading
+                  ? "Preparing export..."
+                  : `Download ${format.toUpperCase()} report`}
+                {!downloading && <span aria-hidden="true">↓</span>}
+              </button>
+            </div>
+          </Panel>
+        </div>
+
+        <div className="fm-reports-catalogue">
+          <Panel
+            title="Available report catalogue"
+            action={
+              <span className="fm-reports-panel-tag">
+                {reportTypes.length} REPORTS
+              </span>
+            }
+          >
+            <div className="fm-report-grid">
+              {reportTypes.map((report, index) => (
+                <button
+                  type="button"
+                  className={
+                    kind === report.key
+                      ? "fm-report active"
+                      : "fm-report"
+                  }
+                  key={report.key}
+                  aria-pressed={kind === report.key}
+                  onClick={() => setKind(report.key)}
+                >
+                  <span className="fm-report-index">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <span className="fm-report-copy">
+                    <strong>{report.label}</strong>
+                    <small>{report.description}</small>
+                  </span>
+                  <span className="fm-report-selection">
+                    {kind === report.key ? "Selected" : "Choose"}
+                    <i aria-hidden="true">→</i>
+                  </span>
+                </button>
               ))}
-            </select>
-          </label>
-          <label>
-            Period (optional YYYY-MM)
-            <input type="month" value={period} onChange={(e) => setPeriod(e.target.value)} />
-          </label>
+            </div>
+          </Panel>
         </div>
-        <button className="fm-button" type="button" onClick={downloadReport} disabled={downloading}>
-          {downloading ? "Exporting..." : "Download CSV report"}
-        </button>
-      </Panel>
-      <Panel title="Available report catalogue">
-        <div className="fm-report-grid">
-          {reportTypes.map((r) => (
-            <button className={kind === r.key ? "fm-report active" : "fm-report"} key={r.key} onClick={() => setKind(r.key)}>
-              {r.label}
-              <span>-</span>
-            </button>
-          ))}
-        </div>
-      </Panel>
+      </main>
     </>
   );
 }
 
 function Alerts({ user }) {
   const { organizationId } = useFinanceSnapshot(user);
+  const { hasFeature } = useSubscription(organizationId);
+  const alertsAllowed = hasFeature("alerts");
   const [alerts, setAlerts] = useState([]);
   const [readIds, setReadIds] = useState({});
   const [loading, setLoading] = useState(true);
@@ -923,6 +1079,9 @@ function Alerts({ user }) {
           </button>
         }
       />
+      {!alertsAllowed && (
+        <PlanGateBanner user={user} requiredPlan="growth" featureName="Financial Alerts & Notifications" />
+      )}
       {error && <p className="fm-warning">{error}</p>}
       <div className="fm-alert-list">
         {loading ? (
@@ -955,12 +1114,23 @@ function Alerts({ user }) {
   );
 }
 
-function Subscription({ user }) { const { organizationId } = useFinanceSnapshot(user); const activeOrgId = organizationId || "1"; const { quota, refreshQuota } = useQuota(activeOrgId); const [plan, setPlan] = useState("Growth"); const [paying, setPaying] = useState(false); const [statusMsg, setStatusMsg] = useState(""); const planAmounts = { Starter: 149900, Growth: 399900, Business: 999900 }; const startRazorpay = async () => { if (paying) return; if (!planAmounts[plan]) { setStatusMsg("Enterprise uses custom pricing."); return; } if (!window.Razorpay) { setStatusMsg("Razorpay checkout script failed to load."); return; } setPaying(true); setStatusMsg(""); try { const order = await apiRequest("/ai/billing/create-order/", { method: "POST", headers: { "Content-Type": "application/json", "X-Organisation-ID": String(activeOrgId) }, body: JSON.stringify({ plan: plan.toLowerCase(), amount: planAmounts[plan] }) }); const rzp = new window.Razorpay({ key: order.key_id, amount: order.amount, currency: order.currency || "INR", name: "Auron CFO Copilot", description: `${plan} Plan (30 Days)`, order_id: order.order_id, theme: { color: "#f43f5e" }, handler: async function (response) { const verified = await apiRequest("/ai/billing/verify-payment/", { method: "POST", headers: { "Content-Type": "application/json", "X-Organisation-ID": String(activeOrgId) }, body: JSON.stringify({ razorpay_order_id: response.razorpay_order_id, razorpay_payment_id: response.razorpay_payment_id, razorpay_signature: response.razorpay_signature, plan: plan.toLowerCase() }) }); if (verified?.status === "success") { setStatusMsg(`${plan} plan activated!`); if (refreshQuota) await refreshQuota(); } } }); rzp.open(); } catch (err) { setStatusMsg(err?.message || "Unable to open Razorpay checkout."); } finally { setPaying(false); } }; return (<><Head title="Subscription & Billing" desc="Select a plan and complete checkout with Razorpay." /><Panel title="Plan comparison"><div className="fm-plan-grid">{[["Starter", "Rs. 1,499 / month"], ["Growth", "Rs. 3,999 / month"], ["Business", "Rs. 9,999 / month"], ["Enterprise", "Custom pricing"]].map(([name, price]) => (<button key={name} type="button" className={plan === name ? "fm-plan active" : "fm-plan"} onClick={() => setPlan(name)}><b>{name}</b><strong>{price}</strong><span>{plan === name ? "Selected" : "Select plan"}</span></button>))}</div><div className="fm-toolbar"><button type="button" className="fm-button" disabled={paying} onClick={startRazorpay}>{paying ? "Opening Razorpay..." : `Pay with Razorpay (${plan})`}</button>{quota && <span className="fm-muted">AI plan: <b>{quota.plan}</b> ({quota.questions_used} / {quota.question_limit})</span>}</div>{statusMsg && <p className="fm-muted">{statusMsg}</p>}</Panel></>); }
+function Subscription({ user }) {
+  const { organizationId } = useFinanceSnapshot(user);
+  const activeOrgId = organizationId || getOrganizationId(user);
+  return (
+    <>
+      <Head title="Subscription & Billing" desc="Manage your organisation plan, limits, usage and Razorpay upgrades." />
+      <SubscriptionBilling user={user} orgId={activeOrgId} />
+    </>
+  );
+}
 function Onboarding({ user }) {
   const [progress, setProgress] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [activeTask, setActiveTask] = useState(null);
+  const [checklistFilter, setChecklistFilter] = useState("all");
+  const [checklistSearch, setChecklistSearch] = useState("");
 
   // Get current organization
   const organization = user?.organizations?.[0];
@@ -1095,6 +1265,32 @@ function Onboarding({ user }) {
   }
 
   if (!progress) return null;
+  const checklist = Array.isArray(progress.checklist) ? progress.checklist : [];
+  const completedItems = Number(progress.completed_items) || 0;
+  const totalItems = Number(progress.total_items) || checklist.length;
+  const pendingItems = Math.max(0, totalItems - completedItems);
+  const nextTask = checklist.find((item) => !item.completed);
+  const searchQuery = checklistSearch.trim().toLowerCase();
+  const filteredChecklist = checklist
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => {
+      const matchesFilter =
+        checklistFilter === "all" ||
+        (checklistFilter === "pending" && !item.completed) ||
+        (checklistFilter === "completed" && item.completed);
+      const matchesSearch = (item.title || "")
+        .toLowerCase()
+        .includes(searchQuery);
+      return matchesFilter && matchesSearch;
+    });
+  const completedChecklistItems = checklist.filter(
+    (item) => item.completed
+  ).length;
+  const pendingChecklistItems = checklist.length - completedChecklistItems;
+  const progressPercentage = Math.min(
+    100,
+    Math.max(0, Number(progress.progress_percentage) || 0)
+  );
 
   // --------------------------------------------------
   // MAIN ONBOARDING UI
@@ -1105,100 +1301,210 @@ function Onboarding({ user }) {
       <Head
         title="Organisation Onboarding"
         desc="Track the key setup information needed before opening the financial workspace."
+        action={
+          <button
+            type="button"
+            className="fm-button fm-button-secondary"
+            onClick={() => fetchOnboardingProgress()}
+            disabled={loading}
+          >
+            {loading ? "Refreshing..." : "Refresh status"}
+          </button>
+        }
       />
 
-      {/* KPI CARDS */}
+      <main className="fm-onboarding-dashboard">
+        {error && <p className="fm-warning">{error}</p>}
 
-      <div className="fm-kpi-grid">
+        <section className="fm-onboarding-overview">
+          <div className="fm-onboarding-overview-copy">
+            <span className="fm-onboarding-eyebrow">WORKSPACE SETUP</span>
+            <h2>{progress.organization_name || "Your organisation"}</h2>
+            <p>
+              Complete these setup steps to get your finance workspace ready.
+            </p>
+            <span className="fm-onboarding-remaining">
+              <i aria-hidden="true" />
+              {pendingItems
+                ? `${pendingItems} setup ${pendingItems === 1 ? "step" : "steps"} remaining`
+                : "All setup steps completed"}
+            </span>
+          </div>
+          <div
+            className="fm-onboarding-progress-ring"
+            style={{ "--onboarding-progress": `${progressPercentage}%` }}
+            role="img"
+            aria-label={`${progressPercentage}% of organisation setup complete`}
+          >
+            <div>
+              <strong>{progressPercentage}%</strong>
+              <span>complete</span>
+            </div>
+          </div>
+        </section>
 
-        <Stat
-          label="Organisation"
-          value={progress.organization_name}
-          note="Current organisation"
-        />
+        <section className="fm-onboarding-next">
+          <div>
+            <span className="fm-onboarding-next-eyebrow">
+              {nextTask ? "RECOMMENDED NEXT STEP" : "SETUP COMPLETE"}
+            </span>
+            <h3>
+              {nextTask ? nextTask.title : "Your organisation is ready"}
+            </h3>
+            <p>
+              {nextTask
+                ? "Continue with this item to move your workspace setup forward."
+                : "All checklist items are complete. You can review any step below."}
+            </p>
+          </div>
+          {nextTask && (
+            <button
+              type="button"
+              className="fm-onboarding-next-button"
+              onClick={() => setActiveTask(nextTask)}
+            >
+              Continue setup <span aria-hidden="true">→</span>
+            </button>
+          )}
+        </section>
 
-        <Stat
-          label="Setup progress"
-          value={`${progress.progress_percentage}%`}
-          note="Live backend progress"
-        />
-
-        <Stat
-          label="Completed items"
-          value={`${progress.completed_items}/${progress.total_items}`}
-          note="Checklist completion"
-        />
-
-        <Stat
-          label="Pending items"
-          value={
-            progress.total_items - progress.completed_items
-          }
-          note="Remaining setup tasks"
-        />
-
-      </div>
-
-      {/* ORGANISATION CHECKLIST */}
-
-      <Panel title="Organisation setup checklist">
-
-        <div className="fm-progress-label">
-          <span>Overall setup progress</span>
-
-          <b>
-            {progress.progress_percentage}%
-          </b>
-        </div>
-
-        <div className="fm-progress">
-          <i
-            style={{
-              width: `${progress.progress_percentage}%`,
-            }}
+        <div className="fm-kpi-grid fm-onboarding-kpis">
+          <Stat
+            label="Completed items"
+            value={`${completedItems}/${totalItems}`}
+            note="Setup checklist completed"
+          />
+          <Stat
+            label="Pending items"
+            value={pendingItems}
+            note="Actions still to complete"
+          />
+          <Stat
+            label="Total setup items"
+            value={totalItems}
+            note="Organisation readiness checklist"
           />
         </div>
 
-        <div className="fm-onboard-grid">
-
-          {progress.checklist.map((item, index) => (
-            <div
-              className="fm-onboard-item"
-              key={item.key}
-            >
-
-              <span>
-                <b>
-                  {String(index + 1).padStart(2, "0")}
-                </b>
-
-                {item.title}
+        <div className="fm-onboarding-checklist">
+          <Panel
+            title="Organisation setup checklist"
+            action={
+              <span className="fm-onboarding-checklist-count">
+                {completedItems} of {totalItems} complete
               </span>
+            }
+          >
+            <div className="fm-onboarding-progress-block">
+              <div className="fm-progress-label">
+                <span>Overall setup progress</span>
+                <b>{progressPercentage}%</b>
+              </div>
 
-              {!item.completed ? (
+              <div
+                className="fm-progress"
+                role="progressbar"
+                aria-label="Overall setup progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progressPercentage}
+              >
+                <i style={{ width: `${progressPercentage}%` }} />
+              </div>
+            </div>
+
+            <div className="fm-onboarding-tools">
+              <div
+                className="fm-onboarding-filters"
+                role="group"
+                aria-label="Filter setup steps"
+              >
+                {[
+                  {
+                    key: "all",
+                    label: "All",
+                    count: checklist.length,
+                  },
+                  {
+                    key: "pending",
+                    label: "To do",
+                    count: pendingChecklistItems,
+                  },
+                  {
+                    key: "completed",
+                    label: "Completed",
+                    count: completedChecklistItems,
+                  },
+                ].map((filter) => (
+                  <button
+                    type="button"
+                    key={filter.key}
+                    className={`fm-onboarding-filter${checklistFilter === filter.key ? " is-active" : ""}`}
+                    aria-pressed={checklistFilter === filter.key}
+                    onClick={() => setChecklistFilter(filter.key)}
+                  >
+                    {filter.label}
+                    <span>{filter.count}</span>
+                  </button>
+                ))}
+              </div>
+              <label className="fm-onboarding-search">
+                <input
+                  type="search"
+                  value={checklistSearch}
+                  onChange={(event) => setChecklistSearch(event.target.value)}
+                  placeholder="Search setup steps"
+                  aria-label="Search setup steps"
+                />
+              </label>
+            </div>
+
+            {filteredChecklist.length ? (
+              <div className="fm-onboard-grid">
+                {filteredChecklist.map(({ item, index }) => (
+                  <div
+                    className={`fm-onboard-item${item.completed ? " is-complete" : " is-pending"}`}
+                    key={item.key}
+                  >
+                    <span className="fm-onboard-step">
+                      <b>{String(index + 1).padStart(2, "0")}</b>
+                      <span className="fm-onboard-title">{item.title}</span>
+                    </span>
+
+                    {!item.completed ? (
+                      <button
+                        type="button"
+                        className="fm-button fm-button-secondary fm-onboard-add"
+                        onClick={() => setActiveTask(item)}
+                      >
+                        Add details
+                      </button>
+                    ) : (
+                      <strong className="fm-status-completed">
+                        <span aria-hidden="true">✓</span>
+                        Completed
+                      </strong>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="fm-onboarding-empty">
+                <p>No setup steps match your search or filter.</p>
                 <button
                   type="button"
-                  className="fm-button fm-button-secondary"
-                  onClick={() => setActiveTask(item)}
+                  onClick={() => {
+                    setChecklistFilter("all");
+                    setChecklistSearch("");
+                  }}
                 >
-                  Add
+                  Show all steps
                 </button>
-              ) : (
-                <strong
-                  className={
-                    "fm-status-completed"
-                  }
-                >
-                  ✓ Completed
-                </strong>
-              )}
-
-            </div>
-          ))}
-
+              </div>
+            )}
+          </Panel>
         </div>
-
-      </Panel>
+      </main>
 
       {activeTask && (
         <OnboardingActionModal

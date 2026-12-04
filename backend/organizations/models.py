@@ -1,6 +1,9 @@
 
-from django.db import models
+import uuid
+
 from django.conf import settings
+from django.db import models
+from django.utils import timezone
 
 
 # Organization Model
@@ -370,3 +373,133 @@ class Department(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class OrganizationSubscription(models.Model):
+    """Stores the organisation-level subscription plan, status, and AI usage."""
+
+    PLAN_CHOICES = [
+        ('free', 'Free'),
+        ('demo', 'Demo'),
+        ('starter', 'Starter'),
+        ('growth', 'Growth'),
+        ('business', 'Business'),
+        ('enterprise', 'Enterprise'),
+    ]
+
+    STATUS_CHOICES = [
+        ('active', 'Active'),
+        ('expired', 'Expired'),
+        ('cancelled', 'Cancelled'),
+    ]
+
+    organization = models.OneToOneField(
+        Organization,
+        on_delete=models.CASCADE,
+        related_name='subscription',
+    )
+    plan = models.CharField(max_length=20, choices=PLAN_CHOICES, default='starter')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
+    ai_questions_used = models.PositiveIntegerField(default=0)
+    ai_usage_reset_at = models.DateTimeField(null=True, blank=True)
+    started_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    razorpay_payment_id = models.CharField(max_length=120, blank=True, default='')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.organization.name} ({self.plan} - {self.status})"
+
+
+class DemoRequest(models.Model):
+    """Stores public product demo requests submitted from the website navbar."""
+
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('approved', 'Approved'),
+        ('rejected', 'Rejected'),
+    ]
+
+    business_email = models.EmailField()
+    full_name = models.CharField(max_length=150)
+    company_name = models.CharField(max_length=255)
+    phone_number = models.CharField(max_length=30)
+    business_type = models.CharField(max_length=100, blank=True, default='')
+    team_size = models.CharField(max_length=50, blank=True, default='')
+    primary_focus = models.CharField(max_length=150, blank=True, default='')
+    notes = models.TextField(blank=True, default='')
+
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='pending',
+    )
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='reviewed_demo_requests',
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    rejection_reason = models.TextField(blank=True, default='')
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.full_name} - {self.company_name} ({self.status})"
+
+    @property
+    def account_setup_status(self):
+        try:
+            setup = self.account_setup
+        except DemoAccountSetup.DoesNotExist:
+            return "Not provisioned"
+        if setup.completed_at:
+            return "Access activated"
+        if setup.expires_at <= timezone.now():
+            return "Setup expired"
+        return "Setup sent"
+
+
+class DemoAccountSetup(models.Model):
+    """Single-use email setup link for an approved demo workspace."""
+
+    demo_request = models.OneToOneField(
+        DemoRequest,
+        on_delete=models.CASCADE,
+        related_name="account_setup",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="demo_account_setups",
+    )
+    organization = models.ForeignKey(
+        Organization,
+        on_delete=models.CASCADE,
+        related_name="demo_account_setups",
+    )
+    token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    requires_password_setup = models.BooleanField(default=True)
+    expires_at = models.DateTimeField()
+    completed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def login_email(self):
+        return self.user.email
+
+    @property
+    def access_status(self):
+        if self.completed_at:
+            return "Access activated"
+        if self.expires_at <= timezone.now():
+            return "Setup expired"
+        if self.requires_password_setup:
+            return "Password setup required"
+        return "Workspace activation required"

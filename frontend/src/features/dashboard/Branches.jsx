@@ -35,6 +35,7 @@ function Branches() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [limitDialog, setLimitDialog] = useState(null);
 
   // Convert API response into an array
   const getList = (data) => {
@@ -146,6 +147,7 @@ function Branches() {
 
     setError("");
     setSuccess("");
+    setLimitDialog(null);
 
     if (
       !branchName.trim() ||
@@ -200,7 +202,24 @@ function Branches() {
       resetForm();
       await fetchBranches();
     } catch (err) {
-      setError(err.message || "Failed to save branch.");
+      const responseData = err.responseData;
+      const limitData = responseData?.upgrade_required
+        ? responseData
+        : responseData?.detail;
+
+      if (limitData?.upgrade_required) {
+        setLimitDialog({
+          message:
+            typeof limitData.detail === "string"
+              ? limitData.detail
+              : typeof limitData.error === "string"
+                ? limitData.error
+                : err.message || "Your current plan has reached its branch limit.",
+          requiredPlan: limitData.required_plan,
+        });
+      } else {
+        setError(err.message || "Failed to save branch.");
+      }
     } finally {
       setSaving(false);
     }
@@ -274,6 +293,58 @@ function Branches() {
       onLogout={() => navigate("/", { replace: true })}
     >
       <div className="branches-page">
+        {limitDialog && (
+          <div
+            className="subscription-limit-overlay"
+            onClick={() => setLimitDialog(null)}
+          >
+            <section
+              className="subscription-limit-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="branch-limit-title"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <button
+                type="button"
+                className="subscription-limit-close"
+                onClick={() => setLimitDialog(null)}
+                aria-label="Close upgrade message"
+              >
+                ×
+              </button>
+              <span className="subscription-limit-eyebrow">
+                PLAN LIMIT REACHED
+              </span>
+              <h2 id="branch-limit-title">Upgrade to add more branches</h2>
+              <p>{limitDialog.message}</p>
+              <div className="subscription-limit-actions">
+                <button
+                  type="button"
+                  className="branches-primary-btn"
+                  onClick={() =>
+                    navigate("/subscription", { state: { user } })
+                  }
+                >
+                  {limitDialog.requiredPlan === "starter"
+                    ? "View Starter · ₹1,499/month"
+                    : limitDialog.requiredPlan === "growth"
+                      ? "View Growth · ₹3,999/month"
+                      : limitDialog.requiredPlan === "business"
+                        ? "View Business · ₹9,999/month"
+                        : "View paid plans"}
+                </button>
+                <button
+                  type="button"
+                  className="branches-secondary-btn"
+                  onClick={() => setLimitDialog(null)}
+                >
+                  Close
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
 
         {/* Page Header */}
         <div className="branches-header">

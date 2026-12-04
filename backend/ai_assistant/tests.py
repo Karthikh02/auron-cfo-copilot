@@ -5,9 +5,12 @@ from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from django.contrib.auth import get_user_model
 from django.test import RequestFactory, SimpleTestCase
 from django.utils import timezone
+from rest_framework.test import APITestCase
 
+from .models import SubscriptionPurchase
 from . import razorpay_views
 from .billing import (
     FREE_QUESTION_COOLDOWN,
@@ -20,17 +23,33 @@ from .billing import (
 class FreeQuestionCooldownTests(SimpleTestCase):
     def test_tenth_successful_question_starts_four_hour_cooldown(self):
         now = timezone.now()
+        organisation = object()
+        org_subscription = SimpleNamespace(
+            ai_questions_used=9,
+            save=Mock(),
+        )
         quota = SimpleNamespace(
             plan="free",
             questions_used=9,
             question_limit=10,
             free_reset_at=None,
+            organisation=organisation,
             save=Mock(),
         )
 
-        with patch("ai_assistant.billing.timezone.now", return_value=now):
+        with (
+            patch(
+                "ai_assistant.billing.get_or_create_org_subscription",
+                return_value=org_subscription,
+            ),
+            patch("ai_assistant.billing.timezone.now", return_value=now),
+        ):
             record_question_usage(quota)
 
+        self.assertEqual(org_subscription.ai_questions_used, 10)
+        org_subscription.save.assert_called_once_with(
+            update_fields=["ai_questions_used"]
+        )
         self.assertEqual(quota.questions_used, 10)
         self.assertEqual(quota.free_reset_at, now + FREE_QUESTION_COOLDOWN)
         self.assertFalse(can_ask_question(quota))
@@ -40,15 +59,26 @@ class FreeQuestionCooldownTests(SimpleTestCase):
 
     def test_expired_cooldown_resets_free_usage(self):
         now = timezone.now()
+        org_subscription = SimpleNamespace(
+            plan="free",
+            ai_questions_used=10,
+            expires_at=None,
+            save=Mock(),
+        )
         quota = SimpleNamespace(
             plan="free",
             questions_used=10,
             question_limit=10,
             free_reset_at=now - timedelta(seconds=1),
+            subscription_expiry=None,
             save=Mock(),
         )
 
         with (
+            patch(
+                "ai_assistant.billing.get_or_create_org_subscription",
+                return_value=org_subscription,
+            ),
             patch(
                 "ai_assistant.billing.AIQuota.objects.get_or_create",
                 return_value=(quota, False),
@@ -58,6 +88,10 @@ class FreeQuestionCooldownTests(SimpleTestCase):
             result = get_or_create_quota(user=object(), organisation=object())
 
         self.assertIs(result, quota)
+        self.assertEqual(org_subscription.ai_questions_used, 0)
+        org_subscription.save.assert_called_once_with(
+            update_fields=["ai_questions_used"]
+        )
         self.assertEqual(quota.questions_used, 0)
         self.assertEqual(quota.question_limit, 10)
         self.assertIsNone(quota.free_reset_at)
@@ -65,22 +99,32 @@ class FreeQuestionCooldownTests(SimpleTestCase):
         quota.save.assert_called_once_with(
             update_fields=[
                 "questions_used",
-                "question_limit",
                 "free_reset_at",
             ]
         )
 
     def test_active_cooldown_does_not_reset_usage(self):
         now = timezone.now()
+        org_subscription = SimpleNamespace(
+            plan="free",
+            ai_questions_used=10,
+            expires_at=None,
+            save=Mock(),
+        )
         quota = SimpleNamespace(
             plan="free",
             questions_used=10,
             question_limit=10,
             free_reset_at=now + FREE_QUESTION_COOLDOWN,
+            subscription_expiry=None,
             save=Mock(),
         )
 
         with (
+            patch(
+                "ai_assistant.billing.get_or_create_org_subscription",
+                return_value=org_subscription,
+            ),
             patch(
                 "ai_assistant.billing.AIQuota.objects.get_or_create",
                 return_value=(quota, False),
@@ -90,19 +134,31 @@ class FreeQuestionCooldownTests(SimpleTestCase):
             get_or_create_quota(user=object(), organisation=object())
 
         self.assertEqual(quota.questions_used, 10)
+        org_subscription.save.assert_not_called()
         quota.save.assert_not_called()
 
     def test_existing_exhausted_quota_gets_a_cooldown(self):
         now = timezone.now()
+        org_subscription = SimpleNamespace(
+            plan="free",
+            ai_questions_used=10,
+            expires_at=None,
+            save=Mock(),
+        )
         quota = SimpleNamespace(
             plan="free",
             questions_used=10,
             question_limit=10,
             free_reset_at=None,
+            subscription_expiry=None,
             save=Mock(),
         )
 
         with (
+            patch(
+                "ai_assistant.billing.get_or_create_org_subscription",
+                return_value=org_subscription,
+            ),
             patch(
                 "ai_assistant.billing.AIQuota.objects.get_or_create",
                 return_value=(quota, False),
@@ -210,3 +266,46 @@ class ProCheckoutPriceTests(SimpleTestCase):
 
         self.assertEqual(response.status_code, 400)
         activate_pro.assert_not_called()
+
+
+class RegistrationEmailRecoveryTests(APITestCase):
+    def setUp(self):
+        self.admin = get_user_model().objects.create_superuser(
+            username="billing-admin",
+            email="billing-admin@example.com",
+            password="test-password",
+        )
+        self.client.force_authenticate(self.admin)
+        self.purchase = SubscriptionPurchase.objects.create(
+            customer_email="paid-customer@example.com",
+            plan="growth",
+            amount=399900,
+            razorpay_order_id="order-resend-registration",
+            payment_status="paid",
+        )
+
+    def test_admin_can_resend_paid_registration_email_using_smtp_fallback(self):
+        original_token = self.purchase.registration_token
+        with (
+            patch.object(razorpay_views, "RESEND_API_KEY", ""),
+            patch.object(
+                razorpay_views,
+                "DEFAULT_FROM_EMAIL",
+                "billing@example.com",
+            ),
+            patch.object(razorpay_views, "send_mail", return_value=1) as send_mail,
+        ):
+            response = self.client.post(
+                f"/api/ai/billing/purchases/{self.purchase.pk}/resend-registration/",
+            )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.purchase.refresh_from_db()
+        self.assertNotEqual(self.purchase.registration_token, original_token)
+        self.assertEqual(self.purchase.payment_status, "paid")
+        self.assertIsNotNone(self.purchase.registration_token_expires_at)
+        self.assertEqual(send_mail.call_args.args[3], [self.purchase.customer_email])
+        self.assertIn(
+            f"/register?token={self.purchase.registration_token}",
+            send_mail.call_args.args[1],
+        )

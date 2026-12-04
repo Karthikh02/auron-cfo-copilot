@@ -52,7 +52,7 @@ class AIQueryAPIView(views.APIView):
             return Response(
                 {
                     "upgrade_required": True,
-                    "error": "Free limit of 10 questions reached. Upgrade to Pro for unlimited questions.",
+                    "error": f"AI question limit ({quota.question_limit}) reached on your {quota.plan.title()} plan. Upgrade to Growth (₹3,999/mo) or Business (₹9,999/mo) for more AI capacity.",
                     "plan": quota.plan,
                     "questions_used": quota.questions_used,
                     "question_limit": quota.question_limit,

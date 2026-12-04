@@ -4,6 +4,7 @@ import hmac
 import hashlib
 import json
 import logging
+from uuid import uuid4
 
 from datetime import timedelta
 from pathlib import Path
@@ -17,14 +18,19 @@ from dotenv import load_dotenv
 from django.conf import settings
 from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
+from django.core.mail import send_mail
 from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
+from rest_framework import permissions, status
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from accounts.models import OrganisationMembership
+from accounts.permissions import IsPlatformSuperAdmin
 from organizations.models import Organization
 
 from .models import SubscriptionPurchase
@@ -120,11 +126,6 @@ def send_registration_email(
     This avoids SMTP restrictions on Render Free.
     """
 
-    if not RESEND_API_KEY:
-        raise ValueError(
-            "RESEND_API_KEY is not configured."
-        )
-
     if not DEFAULT_FROM_EMAIL:
         raise ValueError(
             "DEFAULT_FROM_EMAIL is not configured."
@@ -152,6 +153,19 @@ def send_registration_email(
         "subject": "Complete Your Auron CFO Copilot Registration",
         "text": email_message,
     }
+
+    if not RESEND_API_KEY:
+        logger.info(
+            "RESEND_API_KEY is not configured; using the Django email backend "
+            "for the registration email."
+        )
+        return send_mail(
+            email_payload["subject"],
+            email_message,
+            DEFAULT_FROM_EMAIL,
+            [recipient_email],
+            fail_silently=False,
+        ) == 1
 
     request = Request(
         "https://api.resend.com/emails",
@@ -202,7 +216,6 @@ def send_registration_email(
         )
 
         raise
-
     except URLError:
 
         logger.exception(
@@ -210,6 +223,69 @@ def send_registration_email(
         )
 
         raise
+
+
+class ResendPublicRegistrationEmailView(APIView):
+    permission_classes = [permissions.IsAuthenticated, IsPlatformSuperAdmin]
+
+    def post(self, request, purchase_id):
+        with transaction.atomic():
+            purchase = get_object_or_404(
+                SubscriptionPurchase.objects.select_for_update(),
+                pk=purchase_id,
+            )
+            if (
+                purchase.payment_status != "paid"
+                or purchase.registration_completed
+                or purchase.organisation_id
+            ):
+                return Response(
+                    {"error": "Only paid purchases awaiting registration can receive a new link."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            purchase.registration_token = uuid4()
+            purchase.registration_token_expires_at = (
+                timezone.now() + timedelta(hours=24)
+            )
+            purchase.save(
+                update_fields=[
+                    "registration_token",
+                    "registration_token_expires_at",
+                    "updated_at",
+                ]
+            )
+            registration_url = (
+                f"{settings.FRONTEND_URL.rstrip('/')}"
+                f"/register?token={purchase.registration_token}"
+            )
+            try:
+                email_sent = send_registration_email(
+                    recipient_email=purchase.customer_email,
+                    plan=purchase.plan,
+                    registration_url=registration_url,
+                )
+            except (OSError, ValueError):
+                logger.exception(
+                    "Unable to resend the registration email for purchase %s.",
+                    purchase.pk,
+                )
+                email_sent = False
+
+            if not email_sent:
+                return Response(
+                    {"error": "Registration email could not be delivered. Check email settings and retry."},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+
+        return Response(
+            {
+                "status": "success",
+                "email_sent": True,
+                "message": f"Registration link sent to {purchase.customer_email}.",
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 # --------------------------------------------------
@@ -276,14 +352,19 @@ def _get_org_and_quota(request):
 @require_GET
 def quota_status(request):
 
-    _, quota, err = _get_org_and_quota(request)
+    organisation, quota, err = _get_org_and_quota(request)
 
     if err:
         return err
 
+    from organizations.subscriptions import get_subscription_summary
+    summary = get_subscription_summary(organisation)
+
     return JsonResponse({
 
         "plan": quota.plan,
+        "plan_name": summary["plan_name"],
+        "status": summary["status"],
 
         "questions_used": quota.questions_used,
 
@@ -300,6 +381,10 @@ def quota_status(request):
             quota.subscription_expiry.isoformat()
             if quota.subscription_expiry else None
         ),
+
+        "limits": summary["limits"],
+        "usage": summary["usage"],
+        "features": summary["features"],
 
     })
 
@@ -1058,14 +1143,9 @@ def verify_public_payment(request):
         response_data["message"] = (
             "Payment verified successfully, but email delivery failed."
         )
-
-        # Return registration URL only in Razorpay Test Mode
-        if KEY_ID.startswith("rzp_test_"):
-
-            response_data["registration_url"] = registration_url
-
-            response_data["message"] += (
-                " Use the registration link provided for testing."
-            )
+        response_data["registration_url"] = registration_url
+        response_data["message"] += (
+            " Use the secure registration link to continue."
+        )
 
     return JsonResponse(response_data)

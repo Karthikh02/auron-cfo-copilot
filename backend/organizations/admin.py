@@ -7,6 +7,8 @@ from .models import (
     FinancialAccount,
     OpeningBalance,
     TransactionCategory,
+    OrganizationSubscription,
+    DemoRequest,
 )
 
 
@@ -224,3 +226,18 @@ class TransactionCategoryAdmin(admin.ModelAdmin):
     ordering = ('-created_at',)
 
     list_per_page = 20
+
+
+@admin.register(OrganizationSubscription)
+class OrganizationSubscriptionAdmin(admin.ModelAdmin):
+    list_display = ('id', 'organization', 'plan', 'status', 'ai_questions_used', 'expires_at')
+    list_filter = ('plan', 'status')
+    search_fields = ('organization__name',)
+
+
+@admin.register(DemoRequest)
+class DemoRequestAdmin(admin.ModelAdmin):
+    list_display = ('id', 'full_name', 'business_email', 'company_name', 'phone_number', 'status', 'created_at')
+    list_filter = ('status', 'business_type', 'created_at')
+    search_fields = ('full_name', 'business_email', 'company_name', 'phone_number')
+    readonly_fields = ('created_at', 'updated_at', 'reviewed_at')

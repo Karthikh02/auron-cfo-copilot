@@ -1,6 +1,7 @@
 
 import { useLocation, useNavigate } from "react-router-dom";
 import MainLayout from "../../components/layout/MainLayout";
+import DemoAccessSummary from "./DemoAccessSummary";
 
 const ROLE_DESCRIPTIONS = {
   "cfo / finance head":
@@ -152,6 +153,8 @@ function RoleBasedDashboard() {
             Active Workspace
           </div>
         </section>
+
+        <DemoAccessSummary user={user} />
 
         {/* Organization Information */}
 

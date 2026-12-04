@@ -77,7 +77,7 @@ class LoginSerializer(serializers.Serializer):
             "department"
         )
 
-        if not memberships.exists():
+        if not memberships.exists() and not user.is_superuser:
             raise serializers.ValidationError(
                 "Your organization is not approved or you do not have an active membership."
             )

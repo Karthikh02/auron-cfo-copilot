@@ -1,9 +1,15 @@
 
 import logging
 import os
+import smtplib
+from datetime import timedelta
 from uuid import UUID
+from uuid import uuid4
 
+from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.core.mail import send_mail
 
@@ -12,7 +18,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.models import OrganisationMembership
+from accounts.models import OrganisationMembership, Role
 from accounts.permissions import IsPlatformSuperAdmin
 
 from ai_assistant.models import SubscriptionPurchase
@@ -26,6 +32,9 @@ from organizations.models import (
     OpeningBalance,
     Department,
     OrganizationFinancialSettings,
+    DemoRequest,
+    DemoAccountSetup,
+    OrganizationSubscription,
 )
 
 from organizations.serializers import (
@@ -40,10 +49,183 @@ from organizations.serializers import (
     OrganizationFinancialSettingsSerializer,
     OrganizationLogoUploadSerializer,
     OrganizationUpdateSerializer,
+    DemoRequestSerializer,
+    DemoRequestApprovalSerializer,
 )
 
 
 logger = logging.getLogger(__name__)
+User = get_user_model()
+
+
+class DemoSetupEmailError(Exception):
+    pass
+
+
+def _send_demo_setup_email(demo, setup):
+    if not settings.DEFAULT_FROM_EMAIL:
+        raise DemoSetupEmailError("The sender email address is not configured.")
+
+    setup_url = (
+        f"{settings.FRONTEND_URL.rstrip('/')}/demo-setup/{setup.token}"
+    )
+    if setup.requires_password_setup:
+        account_instructions = (
+            "Open the secure link to create your password, then sign in using "
+            "your email address and complete the email verification step."
+        )
+    else:
+        account_instructions = (
+            "Your email already has an Auron account. Open the secure link to "
+            "activate this workspace, then sign in with your existing password."
+        )
+
+    message = (
+        f"Hello {demo.full_name},\n\n"
+        f"Your demo request for {demo.company_name} has been approved, and "
+        "your 30-day Auron CFO Copilot demo workspace is ready.\n\n"
+        f"Workspace: {setup.organization.name}\n"
+        f"Login email: {setup.user.email}\n\n"
+        f"{account_instructions}\n\n"
+        f"Complete setup using this one-time link:\n{setup_url}\n\n"
+        "The link expires in 7 days and can only be used once. "
+        "For your security, we never email passwords.\n\n"
+        "Thank you,\nAlpha Auron Team"
+    )
+
+    try:
+        sent_count = send_mail(
+            "Your Auron CFO Copilot Demo Workspace Is Ready",
+            message,
+            settings.DEFAULT_FROM_EMAIL,
+            [setup.user.email],
+            fail_silently=False,
+        )
+    except (OSError, smtplib.SMTPException, ValueError) as exc:
+        logger.exception("Failed to deliver demo account setup email.")
+        raise DemoSetupEmailError(
+            "The setup email could not be delivered. No changes were saved; "
+            "check the email settings and retry."
+        ) from exc
+
+    if sent_count != 1:
+        logger.error(
+            "Demo setup email was not accepted by the configured email backend "
+            "for demo request %s.",
+            demo.pk,
+        )
+        raise DemoSetupEmailError(
+            "The setup email could not be delivered. No changes were saved; "
+            "check the email settings and retry."
+        )
+
+
+def _send_organization_approval_email(owner, organization):
+    login_url = f"{settings.FRONTEND_URL.rstrip('/')}/login"
+    owner_name = owner.get_full_name() or owner.username
+    subject = "Your Organization Was Approved - Auron CFO Copilot"
+    message = (
+        f"Hello {owner_name},\n\n"
+        f"Your organization, {organization.name}, has been approved "
+        "successfully.\n\n"
+        "You can now sign in to Auron CFO Copilot:\n"
+        f"Login page: {login_url}\n"
+        f"Login email: {owner.email}\n\n"
+        "Use the password you created during registration. After signing in, "
+        "enter the verification code sent to your email address.\n\n"
+        "For your security, your password is not included in this email.\n\n"
+        "Thank you for choosing Auron CFO Copilot.\n\n"
+        "Best regards,\n"
+        "Alpha Auron Team"
+    )
+
+    try:
+        sent_count = send_mail(
+            subject,
+            message,
+            settings.DEFAULT_FROM_EMAIL,
+            [owner.email],
+            fail_silently=False,
+        )
+    except (OSError, smtplib.SMTPException, ValueError):
+        logger.exception("Failed to send organization approval email.")
+        return False
+
+    if sent_count != 1:
+        logger.error(
+            "Organization approval email was not accepted for organization %s.",
+            organization.pk,
+        )
+        return False
+
+    return True
+
+
+def _provision_demo_workspace(demo, admin_user, organization_data):
+    owner = User.objects.filter(email__iexact=demo.business_email).first()
+    if owner and not owner.is_active:
+        raise ValueError(
+            "This email belongs to an inactive account. Reactivate it or use "
+            "another email before approving the demo."
+        )
+
+    business_owner_role = Role.objects.filter(
+        code="business-owner",
+        organization__isnull=True,
+        is_system_role=True,
+    ).first()
+    if not business_owner_role:
+        raise ValueError(
+            "The Business Owner role is not configured. Run the seed_roles "
+            "management command before approving demo requests."
+        )
+
+    requires_password_setup = owner is None
+    if owner is None:
+        name_parts = demo.full_name.strip().split(maxsplit=1)
+        owner = User.objects.create_user(
+            username=f"demo-{uuid4().hex}",
+            email=demo.business_email,
+            first_name=name_parts[0] if name_parts else "",
+            last_name=name_parts[1] if len(name_parts) > 1 else "",
+            password=None,
+            is_active=False,
+        )
+
+    now = timezone.now()
+    organization = Organization.objects.create(
+        name=demo.company_name,
+        primary_administrator=owner,
+        finance_contact=demo.business_email,
+        approval_status="approved",
+        approved_by=admin_user,
+        approved_at=now,
+        **organization_data,
+    )
+    OrganizationFinancialSettings.objects.create(organization=organization)
+    OrganisationMembership.objects.create(
+        user=owner,
+        organization=organization,
+        role=business_owner_role,
+        status="invited",
+    )
+
+    OrganizationSubscription.objects.create(
+        organization=organization,
+        plan="demo",
+        status="active",
+        expires_at=now + timedelta(days=30),
+    )
+    get_or_create_quota(owner, organization)
+
+    setup = DemoAccountSetup.objects.create(
+        demo_request=demo,
+        user=owner,
+        organization=organization,
+        requires_password_setup=requires_password_setup,
+        expires_at=now + timedelta(days=7),
+    )
+    return setup
 
 
 # --------------------------------------------------
@@ -277,45 +459,7 @@ class OrganizationApprovalView(APIView):
                 if owner and owner.email:
 
                     def send_approval_email():
-
-                        try:
-                            owner_name = (
-                                owner.get_full_name() or owner.username
-                            )
-
-                            subject = (
-                                "Your Organization Registration Has Been Approved"
-                            )
-
-                            message = f"""
-Hello {owner_name},
-
-Good news!
-
-Your organization, {organization.name}, has been approved
-by the Alpha Auron Super Admin.
-
-You can now log in to the Auron CFO Copilot application
-using your registered email address and password.
-
-Thank you for choosing Auron CFO Copilot.
-
-Best regards,
-Alpha Auron Team
-"""
-
-                            send_mail(
-                                subject,
-                                message,
-                                None,
-                                [owner.email],
-                                fail_silently=False,
-                            )
-
-                        except Exception:
-                            logger.exception(
-                                "Failed to send organization approval email."
-                            )
+                        _send_organization_approval_email(owner, organization)
 
                     transaction.on_commit(send_approval_email)
 
@@ -375,6 +519,13 @@ class TransactionCategoryListCreateView(generics.ListCreateAPIView):
             raise PermissionDenied(
                 "You do not have access to this organization."
             )
+
+        from organizations.subscriptions import require_feature
+        require_feature(
+            organization,
+            "custom_categories",
+            "Custom transaction categories require the Business plan (₹9,999/month) or higher.",
+        )
 
         serializer.save()
 
@@ -704,6 +855,9 @@ class DepartmentListCreateView(generics.ListCreateAPIView):
                 "You do not have access to this organization."
             )
 
+        from organizations.subscriptions import check_resource_limit
+        check_resource_limit(organization, "departments")
+
         serializer.save()
 
 
@@ -872,6 +1026,9 @@ class BranchListCreateView(generics.ListCreateAPIView):
                 "You do not have access to this organization."
             )
 
+        from organizations.subscriptions import check_resource_limit
+        check_resource_limit(organization, "branches")
+
         serializer.save()
 
 
@@ -1017,3 +1174,198 @@ class OrganizationProfileUpdateView(generics.RetrieveUpdateAPIView):
             )
 
         return membership.organization
+
+
+class OrganizationSubscriptionView(APIView):
+    """Returns the active organization's subscription plan, limits, usage, and feature flags."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from organizations.subscriptions import get_subscription_summary
+
+        org_id = (
+            request.headers.get("X-Organisation-ID")
+            or request.query_params.get("organization_id")
+        )
+        qs = OrganisationMembership.objects.filter(
+            user=request.user,
+            status="active",
+            organization__approval_status="approved",
+        ).select_related("organization")
+
+        if org_id:
+            qs = qs.filter(organization_id=org_id)
+
+        membership = qs.first()
+        if not membership:
+            raise PermissionDenied("Active approved organisation membership not found.")
+
+        return Response(
+            get_subscription_summary(membership.organization),
+            status=status.HTTP_200_OK,
+        )
+
+
+class DemoRequestCreateView(generics.CreateAPIView):
+    """Public endpoint to submit a product demo request."""
+
+    serializer_class = DemoRequestSerializer
+    permission_classes = [permissions.AllowAny]
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        demo = serializer.save(status="pending")
+        return Response(
+            {
+                "message": "Your demo request is waiting for admin approval. If approved, you will receive a secure email link to set up your workspace.",
+                "demo_request": DemoRequestSerializer(demo).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class DemoRequestListView(generics.ListAPIView):
+    """Super Admin endpoint to list all demo requests."""
+
+    serializer_class = DemoRequestSerializer
+    permission_classes = [permissions.IsAuthenticated, IsPlatformSuperAdmin]
+
+    def get_queryset(self):
+        qs = DemoRequest.objects.all().order_by("-created_at")
+        req_status = self.request.query_params.get("status")
+        if req_status in ("pending", "approved", "rejected"):
+            qs = qs.filter(status=req_status)
+        return qs
+
+
+class DemoRequestApprovalView(APIView):
+    """Provision demo access on approval and send a single-use setup link."""
+
+    permission_classes = [permissions.IsAuthenticated, IsPlatformSuperAdmin]
+
+    def post(self, request, request_id):
+        serializer = DemoRequestApprovalSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        action = serializer.validated_data["action"]
+
+        try:
+            with transaction.atomic():
+                demo = get_object_or_404(
+                    DemoRequest.objects.select_for_update(),
+                    id=request_id,
+                )
+
+                if action == "resend_setup":
+                    if demo.status != "approved":
+                        return Response(
+                            {"error": "Only approved demo requests can resend setup links."},
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    try:
+                        setup = DemoAccountSetup.objects.select_for_update().get(
+                            demo_request=demo,
+                        )
+                    except DemoAccountSetup.DoesNotExist:
+                        return Response(
+                            {"error": "This demo request has no provisioned workspace."},
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    if setup.completed_at:
+                        return Response(
+                            {"error": "Workspace setup has already been completed."},
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+
+                    setup.token = uuid4()
+                    setup.expires_at = timezone.now() + timedelta(days=7)
+                    setup.save(update_fields=["token", "expires_at"])
+                    _send_demo_setup_email(demo, setup)
+                    response_data = {
+                        "message": f"A new setup link was sent to {setup.user.email}.",
+                        "demo_request": DemoRequestSerializer(demo).data,
+                    }
+                else:
+                    if action == "provision":
+                        if demo.status != "approved":
+                            return Response(
+                                {"error": "Only already-approved demo requests can be provisioned."},
+                                status=status.HTTP_400_BAD_REQUEST,
+                            )
+                        if DemoAccountSetup.objects.filter(demo_request=demo).exists():
+                            return Response(
+                                {"error": "This demo request already has a provisioned workspace."},
+                                status=status.HTTP_400_BAD_REQUEST,
+                            )
+                    elif demo.status != "pending":
+                        return Response(
+                            {
+                                "error": (
+                                    f"This demo request has already been {demo.status}."
+                                )
+                            },
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+
+                    now = timezone.now()
+                    if action in ("approve", "provision"):
+                        setup = _provision_demo_workspace(
+                            demo,
+                            request.user,
+                            serializer.validated_data["organization"],
+                        )
+                        if action == "approve":
+                            demo.status = "approved"
+                            demo.reviewed_by = request.user
+                            demo.reviewed_at = now
+                            demo.rejection_reason = ""
+                            demo.save(
+                                update_fields=[
+                                    "status",
+                                    "reviewed_by",
+                                    "reviewed_at",
+                                    "rejection_reason",
+                                    "updated_at",
+                                ]
+                            )
+                        _send_demo_setup_email(demo, setup)
+                        response_data = {
+                            "message": (
+                                f"Demo workspace is ready. A secure setup link was "
+                                f"sent to {setup.user.email}."
+                            ),
+                            "demo_request": DemoRequestSerializer(demo).data,
+                        }
+                    else:
+                        demo.status = "rejected"
+                        demo.reviewed_by = request.user
+                        demo.reviewed_at = now
+                        demo.rejection_reason = serializer.validated_data[
+                            "rejection_reason"
+                        ].strip()
+                        demo.save(
+                            update_fields=[
+                                "status",
+                                "reviewed_by",
+                                "reviewed_at",
+                                "rejection_reason",
+                                "updated_at",
+                            ]
+                        )
+                        response_data = {
+                            "message": f"Demo request for {demo.company_name} rejected.",
+                            "demo_request": DemoRequestSerializer(demo).data,
+                        }
+        except DemoSetupEmailError as exc:
+            return Response(
+                {"error": str(exc)},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except ValueError as exc:
+            return Response(
+                {"error": str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(response_data, status=status.HTTP_200_OK)

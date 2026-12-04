@@ -363,6 +363,34 @@ class TransactionAnalyticsView(generics.GenericAPIView):
         if horizon_days < 1 or horizon_days > 365:
             raise ValidationError("horizon_days must be between 1 and 365.")
 
+        if horizon_days > 30:
+            from accounts.models import OrganisationMembership
+            from organizations.models import Organization
+            from organizations.subscriptions import (
+                get_or_create_org_subscription,
+                get_plan_config,
+                SubscriptionLimitError,
+            )
+
+            org = None
+            if organization_id:
+                org = Organization.objects.filter(id=organization_id, approval_status="approved").first()
+            else:
+                mem = OrganisationMembership.objects.filter(
+                    user=request.user, status="active", organization__approval_status="approved"
+                ).select_related("organization").first()
+                org = mem.organization if mem else None
+            if org:
+                sub = get_or_create_org_subscription(org)
+                cfg = get_plan_config(sub.plan)
+                if horizon_days > cfg["max_forecast_days"]:
+                    raise SubscriptionLimitError(
+                        f"{horizon_days}-day cash-flow forecasts require the Growth plan (₹3,999/month) or higher.",
+                        current_plan=sub.plan,
+                        required_plan="growth",
+                        feature="forecast_60_90",
+                    )
+
         payload = get_user_transaction_analytics(
             user=request.user,
             organization_id=organization_id,
