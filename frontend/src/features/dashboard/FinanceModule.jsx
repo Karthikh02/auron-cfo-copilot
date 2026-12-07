@@ -493,29 +493,81 @@ function Overview({ user }) {
 
       <div className="fm-two-col">
         <Panel title="Revenue and expense trend">
-          {movement.length ? <>
-            <div
-              className="fm-bars"
-              role="img"
-              aria-label={`Monthly inflows and outflows: ${movement
-                .map((item) => `${item.period}, inflows ${money(item.total_inflow, currency)}, outflows ${money(item.total_outflow, currency)}`)
-                .join("; ")}`}
-            >
-              {movement.map((item) => (
-                <div className="fm-bar-group" key={item.period}>
-                  <div className="fm-bar-pair">
-                    <i title={`Inflow ${money(item.total_inflow, currency)}`} style={{ height: `${Math.max(2, Number(item.total_inflow || 0) / maxMovement * 100)}%` }} />
-                    <i className="expense" title={`Outflow ${money(item.total_outflow, currency)}`} style={{ height: `${Math.max(2, Number(item.total_outflow || 0) / maxMovement * 100)}%` }} />
-                  </div>
-                  <small>{item.period}</small>
+          {movement.length ? (() => {
+            const w = 400;
+            const h = 175;
+            const padX = 24;
+            const padY = 28;
+            const step = movement.length > 1 ? (w - padX * 2) / (movement.length - 1) : 0;
+            const ptsIn = movement.map((item, i) => {
+              const x = movement.length === 1 ? w / 2 : padX + i * step;
+              const y = h - padY - (Number(item.total_inflow || 0) / (maxMovement || 1)) * (h - padY * 2);
+              return [x, y, item];
+            });
+            const ptsOut = movement.map((item, i) => {
+              const x = movement.length === 1 ? w / 2 : padX + i * step;
+              const y = h - padY - (Number(item.total_outflow || 0) / (maxMovement || 1)) * (h - padY * 2);
+              return [x, y, item];
+            });
+            const smoothPath = (pts) => {
+              if (pts.length === 1) return `M ${pts[0][0] - 40} ${pts[0][1]} Q ${pts[0][0]} ${pts[0][1] - 18}, ${pts[0][0] + 40} ${pts[0][1]}`;
+              return pts.reduce((acc, p, i, arr) => {
+                if (i === 0) return `M ${p[0]} ${p[1]}`;
+                const prev = arr[i - 1];
+                const cx = (prev[0] + p[0]) / 2;
+                return `${acc} C ${cx} ${prev[1]}, ${cx} ${p[1]}, ${p[0]} ${p[1]}`;
+              }, "");
+            };
+            const lineIn = smoothPath(ptsIn);
+            const areaIn = `${lineIn} L ${ptsIn[ptsIn.length - 1][0]} ${h - padY} L ${ptsIn[0][0]} ${h - padY} Z`;
+            const lineOut = smoothPath(ptsOut);
+            const peak = ptsIn.reduce((best, cur) => (cur[1] < best[1] ? cur : best), ptsIn[0]);
+            return (
+              <div className="fm-flow-chart">
+                <svg viewBox={`0 0 ${w} ${h}`} className="fm-flow-svg" role="img" aria-label="Revenue and expense wave chart">
+                  <defs>
+                    <linearGradient id="fmInflowGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#e53935" stopOpacity="0.34" />
+                      <stop offset="100%" stopColor="#e53935" stopOpacity="0.02" />
+                    </linearGradient>
+                  </defs>
+                  {[0.25, 0.5, 0.75, 1].map((g) => (
+                    <line key={g} x1={padX} y1={padY + (h - padY * 2) * (1 - g)} x2={w - padX} y2={padY + (h - padY * 2) * (1 - g)} stroke="#e2e8f0" strokeDasharray="3 3" strokeWidth="1" />
+                  ))}
+                  <path d={areaIn} fill="url(#fmInflowGrad)" />
+                  <path d={lineIn} fill="none" stroke="#e53935" strokeWidth="3" strokeLinecap="round" className="fm-flow-line" />
+                  <path d={lineOut} fill="none" stroke="#f59e0b" strokeWidth="2.8" strokeLinecap="round" className="fm-flow-line" />
+                  <g transform={`translate(${peak[0]}, ${Math.max(18, peak[1] - 24)})`}>
+                    <rect x="-42" y="-12" width="84" height="22" rx="7" fill="#1e293b" />
+                    <text x="0" y="3" textAnchor="middle" fill="#ffffff" fontSize="9.5" fontWeight="700">
+                      {money(peak[2].total_inflow, currency)}
+                    </text>
+                  </g>
+                  <circle cx={peak[0]} cy={peak[1]} r="5.5" fill="#e53935" stroke="#ffffff" strokeWidth="2" />
+                  {ptsIn.map(([x, y, item]) => (
+                    <circle key={`in-${item.period}`} cx={x} cy={y} r="4" fill="#e53935" opacity="0.85">
+                      <title>{`${item.period} Inflow: ${money(item.total_inflow, currency)}`}</title>
+                    </circle>
+                  ))}
+                  {ptsOut.map(([x, y, item]) => (
+                    <circle key={`out-${item.period}`} cx={x} cy={y} r="4" fill="#f59e0b" opacity="0.9">
+                      <title>{`${item.period} Outflow: ${money(item.total_outflow, currency)}`}</title>
+                    </circle>
+                  ))}
+                </svg>
+                <div className="fm-flow-labels">
+                  {movement.map((item) => <small key={item.period}>{item.period}</small>)}
                 </div>
-              ))}
-            </div>
-            <div className="fm-legend"><span>Inflows</span><span>Outflows</span></div>
-            {analyticsMovement.length === 0 && (
-              <p className="fm-chart-source">Based on saved transactions from the last six months.</p>
-            )}
-          </> : <p className="fm-empty">No Data Engineer cash-movement periods are available yet.</p>}
+                <div className="fm-legend">
+                  <span>Inflows</span>
+                  <span style={{ color: "#f59e0b" }}>Outflows</span>
+                </div>
+                {analyticsMovement.length === 0 && (
+                  <p className="fm-chart-source">Based on saved transactions from the last six months.</p>
+                )}
+              </div>
+            );
+          })() : <p className="fm-empty">No Data Engineer cash-movement periods are available yet.</p>}
         </Panel>
         <Panel title="Data source and coverage">
           <div className="fm-result"><span>Transactions API</span><b>{transactions.length} records</b></div>

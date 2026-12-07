@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import "./HomePage.css";
+import StartupIntro from "./StartupIntro";
 
 const scenarios = {
   base: {
@@ -279,6 +280,7 @@ export default function HomePage() {
 
   return (
     <>
+      <StartupIntro />
       {/* HERO SECTION */}
       <section className="lp-home-hero">
         <div className="lp-home-glow" aria-hidden="true" />

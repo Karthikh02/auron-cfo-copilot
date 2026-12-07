@@ -1286,3 +1286,368 @@
 .fm-modal-title { margin: 0; font-size: 16px; font-weight: 800; color: #111827; }
 .fm-modal-close { border: 1px solid #e5e7eb; background: #fdf2f8; color: #ff007f; border-radius: 8px; padding: 4px 10px; font-weight: 700; cursor: pointer; }
 .fm-modal-close:hover { background: #ff007f; color: #ffffff; border-color: #ff007f; }
+
+
+/* ==========================================================================
+   MODERN ENTERPRISE SAAS POLISH & ANIMATIONS
+   ========================================================================== */
+
+.finance-module-page {
+  --fm-red: #e53935;
+  --fm-red-hover: #c62828;
+  --fm-red-bright: #ff5744;
+  animation: auronDashEnter 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.finance-module-page h1,
+.finance-module-page h2,
+.finance-module-page h3 {
+  font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.fm-kpi-card,
+.fm-card,
+.fm-panel,
+.fm-section-card {
+  border-radius: 16px !important;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.fm-kpi-card:hover,
+.fm-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(229, 57, 53, 0.45) !important;
+  box-shadow: 0 14px 32px rgba(229, 57, 53, 0.08) !important;
+}
+
+
+/* ==========================================================================
+   DARK-GLASS FINANCE MODULE OVERRIDES (Reference Image Aligned)
+   ========================================================================== */
+
+.finance-module-page {
+  --fm-ink: #f8fafc;
+  --fm-muted: #94a3b8;
+  --fm-paper: rgba(18, 22, 34, 0.88);
+  --fm-surface: rgba(255, 255, 255, 0.03);
+  --fm-border: rgba(255, 255, 255, 0.08);
+  --fm-line: rgba(255, 255, 255, 0.08);
+  --fm-soft: rgba(229, 57, 53, 0.12);
+  --fm-soft-border: rgba(229, 57, 53, 0.35);
+  color: #f8fafc;
+}
+
+.fm-kpi-card,
+.fm-card,
+.fm-panel,
+.fm-section-card {
+  background: rgba(18, 22, 34, 0.88) !important;
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  color: #f8fafc !important;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.35) !important;
+}
+
+.fm-kpi-card:hover,
+.fm-card:hover {
+  border-color: rgba(229, 57, 53, 0.55) !important;
+  box-shadow: 0 20px 48px rgba(229, 57, 53, 0.16) !important;
+}
+
+.fm-btn-primary,
+.fm-primary-btn {
+  background: linear-gradient(135deg, #e53935 0%, #ff5744 100%) !important;
+  color: #ffffff !important;
+  border: none !important;
+  box-shadow: 0 10px 24px rgba(229, 57, 53, 0.28) !important;
+}
+
+
+/* ==========================================================================
+   ANIMATED KPI CARDS, DATA ROWS & CHARTS (Financial Overview & All Modules)
+   ========================================================================== */
+
+@keyframes fmBarGrow {
+  from {
+    transform: scaleY(0.12);
+    opacity: 0.35;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.fm-kpi,
+.fm-kpi-grid > *,
+.fm-summary-grid > *,
+.fm-coverage-item,
+.fm-source-row,
+.fm-list-row {
+  background: rgba(18, 22, 34, 0.9) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  color: #f8fafc !important;
+  border-radius: 16px !important;
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease !important;
+}
+
+.fm-kpi:hover,
+.fm-kpi-grid > *:hover,
+.fm-summary-grid > *:hover {
+  transform: translateY(-4px);
+  border-color: rgba(229, 57, 53, 0.6) !important;
+  box-shadow: 0 16px 36px rgba(229, 57, 53, 0.16) !important;
+}
+
+.fm-kpi strong,
+.fm-kpi-grid strong,
+.fm-coverage-item strong,
+.fm-source-row strong {
+  color: #ffffff !important;
+}
+
+.fm-kpi small,
+.fm-kpi span,
+.fm-kpi-grid small,
+.fm-kpi-grid span {
+  color: #94a3b8 !important;
+}
+
+.fm-bar,
+.fm-chart-bar,
+.fm-trend-bar {
+  transform-origin: bottom;
+  animation: fmBarGrow 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+
+/* Red Border + Brighter Lift-Up Hover on Finance Module Cards */
+.fm-kpi,
+.fm-kpi-card,
+.fm-card,
+.fm-panel,
+.fm-section-card,
+.fm-kpi-grid > *,
+.fm-summary-grid > * {
+  border: 1px solid rgba(229, 57, 53, 0.35) !important;
+  transition: transform 0.24s cubic-bezier(0.2, 0.7, 0.2, 1), border-color 0.24s ease, box-shadow 0.24s ease, filter 0.24s ease !important;
+}
+
+.fm-kpi:hover,
+.fm-kpi-card:hover,
+.fm-card:hover,
+.fm-kpi-grid > *:hover,
+.fm-summary-grid > *:hover {
+  transform: translateY(-6px) !important;
+  border-color: #e53935 !important;
+  filter: brightness(1.12) !important;
+  box-shadow: 0 22px 48px rgba(229, 57, 53, 0.25) !important;
+}
+
+
+/* Colorful KPI Card Accents & Dark-Glass Inner Rows (Reference Photo Aligned) */
+.fm-kpi-grid > *:nth-child(4n+1) { border-top: 2px solid #e53935 !important; }
+.fm-kpi-grid > *:nth-child(4n+2) { border-top: 2px solid #a855f7 !important; }
+.fm-kpi-grid > *:nth-child(4n+3) { border-top: 2px solid #22c55e !important; }
+.fm-kpi-grid > *:nth-child(4n+4) { border-top: 2px solid #3b82f6 !important; }
+
+.fm-panel li,
+.fm-card li,
+.fm-panel [class*="row"],
+.fm-card [class*="row"],
+.fm-panel [class*="item"],
+.fm-card [class*="item"] {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  color: #f8fafc !important;
+  border-radius: 12px !important;
+}
+
+.fm-panel li *,
+.fm-card li *,
+.fm-panel [class*="row"] *,
+.fm-card [class*="row"] * {
+  color: #e2e8f0 !important;
+}
+
+
+/* Clean White Cards + Crisp Dark Text for Finance Modules */
+.finance-module-page,
+.fm-kpi,
+.fm-kpi-card,
+.fm-card,
+.fm-panel,
+.fm-section-card,
+.fm-kpi-grid > *,
+.fm-summary-grid > *,
+.fm-panel li,
+.fm-card li,
+.fm-panel [class*="row"],
+.fm-card [class*="row"],
+.fm-panel [class*="item"],
+.fm-card [class*="item"] {
+  background: #ffffff !important;
+  color: #0f172a !important;
+}
+
+.fm-panel li *,
+.fm-card li *,
+.fm-panel [class*="row"] *,
+.fm-card [class*="row"] *,
+.fm-kpi strong,
+.fm-kpi-grid strong {
+  color: #0f172a !important;
+}
+
+
+/* Clean spacing for Reporting Center & Hero Stat Pills */
+.finance-module-page [class*="stat"] strong,
+.finance-module-page [class*="metric"] strong {
+  display: inline-block;
+  margin-right: 8px;
+}
+
+
+/* Reporting Center Hero Banner & Catalogue Spacing */
+.fm-reports-overview {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+  padding: 26px 28px;
+  margin-bottom: 20px;
+  background: #ffffff !important;
+  border: 1px solid rgba(229, 57, 53, 0.35) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.05);
+}
+
+.fm-reports-eyebrow {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #e53935;
+  margin-bottom: 8px;
+}
+
+.fm-reports-overview-copy h2 {
+  margin: 0 0 8px;
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.fm-reports-overview-copy p {
+  margin: 0;
+  color: #64748b;
+}
+
+.fm-reports-overview-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.fm-reports-overview-stats > div {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.fm-reports-overview-stats strong {
+  display: block;
+  font-size: 22px;
+  font-weight: 800;
+  color: #e53935;
+}
+
+.fm-reports-overview-stats span {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #64748b;
+  margin-top: 4px;
+}
+
+
+/* Crisp Dark Text for AI CFO Assistant Chat Messages */
+.fm-chat,
+.fm-chat *,
+.fm-message,
+.fm-message *,
+.fm-ai-message,
+.fm-ai-message *,
+.fm-chat-log,
+.fm-chat-log * {
+  color: #0f172a !important;
+}
+
+.fm-chat small,
+.fm-message small,
+.fm-ai-message small {
+  color: #475569 !important;
+}
+
+
+/* Force compact 16x16 checkbox & inline label alignment in FinanceModule */
+.finance-module-page input[type="checkbox"],
+.finance-module-page input[type="radio"] {
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  min-height: 16px !important;
+  max-width: 16px !important;
+  max-height: 16px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  accent-color: #e53935;
+  cursor: pointer;
+  flex: 0 0 16px !important;
+}
+
+
+/* Modern Flow Chart & Animated Data Source Rows */
+.fm-flow-chart {
+  display: grid;
+  gap: 10px;
+}
+
+.fm-flow-svg {
+  width: 100%;
+  height: 170px;
+  overflow: visible;
+}
+
+.fm-flow-line {
+  stroke-dasharray: 600;
+  stroke-dashoffset: 600;
+  animation: fmFlowDraw 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+}
+
+@keyframes fmFlowDraw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.fm-flow-labels {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 14px;
+  font-size: 11px;
+  color: #64748b;
+}
+
+.fm-result {
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease !important;
+}
+
+.fm-result:hover {
+  transform: translateX(4px);
+  border-color: rgba(229, 57, 53, 0.45) !important;
+  box-shadow: 0 6px 16px rgba(229, 57, 53, 0.08) !important;
+}

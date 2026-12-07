@@ -32,20 +32,36 @@ const sidebarIconPaths = {
   preview: "M4 3h11l5 5v13H4zM14 3v6h6m-10 3h4m-4 4h4m4 3 3 3m-1-6a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
 };
 
+const OWNER_ROLES = new Set([
+  "business owner",
+  "owner",
+  "business_owner",
+  "business-owner",
+  "admin",
+  "administrator",
+  "organization owner",
+  "organisation owner",
+]);
+
 function Sidebar({ user }) {
   const [logoFailed, setLogoFailed] = useState(false);
 
-  const organization = user?.organizations?.[0];
+  const organization = user?.organizations?.[0] || user?.organization || null;
   const organizationLogo = organization?.logo_url || organization?.logo;
-  const permissions = organization?.permissions || [];
-  const role = organization?.role || "";
+  const permissions = organization?.permissions || user?.permissions || [];
+  const role = String(organization?.role || user?.role || "").trim();
+  const roleCode = String(organization?.role_code || "").trim();
+  const normalizedRole = role.toLowerCase();
+  const normalizedRoleCode = roleCode.toLowerCase();
 
   const hasPermission = (permission) => {
-    return permissions.includes(permission);
+    return Array.isArray(permissions) && permissions.includes(permission);
   };
 
   const isBusinessOwner =
-    role.toLowerCase() === "business owner";
+    OWNER_ROLES.has(normalizedRole) ||
+    OWNER_ROLES.has(normalizedRoleCode) ||
+    Boolean(user?.is_owner || organization?.is_owner || user?.is_superuser);
 
   const navigationItems = [
     { label: "Overview", path: "/dashboard", icon: "overview", alwaysVisible: true },
@@ -64,7 +80,14 @@ function Sidebar({ user }) {
     { label: "Expenses", path: "/expenses", icon: "expenses", alwaysVisible: true },
     { label: "Receivables", path: "/receivables", icon: "receivables", alwaysVisible: true },
     { label: "Payables", path: "/payables", icon: "payables", alwaysVisible: true },
-    { label: "Payroll", path: "/payroll", icon: "payroll", alwaysVisible: ["business owner", "cfo / finance head", "finance manager"].includes(role.toLowerCase()) },
+    {
+      label: "Payroll",
+      path: "/payroll",
+      icon: "payroll",
+      alwaysVisible:
+        isBusinessOwner ||
+        ["cfo / finance head", "finance manager"].includes(normalizedRole),
+    },
     { label: "Cash Flow Forecast", path: "/cash-forecast", icon: "forecast", alwaysVisible: true },
     { label: "Budgets", path: "/budgets", icon: "budgets", alwaysVisible: true },
     { label: "Financial Health", path: "/financial-health", icon: "health", alwaysVisible: true },
@@ -112,13 +135,13 @@ function Sidebar({ user }) {
           {organizationLogo && (
             <img
               src={organizationLogo}
-              alt={`${organization?.organization_name || "Organization"} logo`}
+              alt={`${organization?.organization_name || organization?.name || "Organization"} logo`}
               className="sidebar-organization-logo"
             />
           )}
           <div className="sidebar-organization-details">
-            <p>{organization?.organization_name || "My Organization"}</p>
-            <span className="sidebar-role">{organization?.role || "User"}</span>
+            <p>{organization?.organization_name || organization?.name || "My Organization"}</p>
+            <span className="sidebar-role">{role || "User"}</span>
           </div>
         </div>
       </div>

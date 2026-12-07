@@ -96,6 +96,11 @@ def get_membership_details(membership, request):
         else None
     )
 
+    is_owner = (
+        membership.role.code == "business-owner"
+        or organization.primary_administrator_id == membership.user_id
+    )
+
     # Return membership information.
     return {
         "membership_id": membership.id,
@@ -105,6 +110,7 @@ def get_membership_details(membership, request):
         "approval_status": organization.approval_status,
         "role": membership.role.name,
         "role_code": membership.role.code,
+        "is_owner": is_owner,
         "department_id": (
             membership.department.id
             if membership.department else None

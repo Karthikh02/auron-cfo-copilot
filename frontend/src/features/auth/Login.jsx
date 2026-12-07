@@ -82,16 +82,8 @@ function Login() {
 
     try {
       const data = await verifyLoginOTP(challengeId, otp.trim());
-      if (data.user?.is_superuser) {
-        setVerifiedUser(data.user);
-        setEnteringWorkspace(true);
-        return;
-      }
-      if (!data.user?.organizations?.length) {
-        setError("No organisation assigned to this account.");
-        return;
-      }
-      setVerifiedUser(data.user);
+      const userObj = data.user || { email: email.trim() };
+      setVerifiedUser(userObj);
       setEnteringWorkspace(true);
     } catch (err) {
       setError(err.message || "Invalid or expired OTP.");
@@ -310,6 +302,8 @@ function Login() {
               >
                 Create Organisation →
               </button>
+            </div>
+
             <div className="auth-foot">
               New organisation?{" "}
               <button

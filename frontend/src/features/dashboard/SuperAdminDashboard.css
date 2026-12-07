@@ -6,33 +6,46 @@
 .super-admin-layout {
   display: flex;
   min-height: 100vh;
-  background: #f5f6fa;
-  font-family: Arial, sans-serif;
+  background: #f8fafc;
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
 }
 
 .admin-sidebar {
-  width: 240px;
-  background: #172033;
+  width: 248px;
+  background: linear-gradient(180deg, #0a0a0d 0%, #11131b 100%);
   color: white;
   padding: 25px 18px;
   display: flex;
   flex-direction: column;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .admin-sidebar h2 {
-  font-size: 22px;
-  margin-bottom: 45px;
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 20px;
+  font-weight: 800;
+  margin-bottom: 36px;
 }
 
 .sidebar-menu p {
-  padding: 13px 15px;
-  border-radius: 6px;
+  padding: 12px 14px;
+  border-radius: 10px;
   cursor: pointer;
+  color: #cbd5e1;
+  font-size: 13.5px;
+  font-weight: 600;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.sidebar-menu p:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
 }
 
 .sidebar-menu .active {
-  background: #34445f;
-  color: white;
+  background: linear-gradient(135deg, #e53935 0%, #ff5744 100%);
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(229, 57, 53, 0.25);
 }
 
 .sidebar-bottom {
@@ -44,6 +57,7 @@
   flex: 1;
   padding: 30px;
   min-width: 0;
+  animation: auronDashEnter 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 .admin-header {

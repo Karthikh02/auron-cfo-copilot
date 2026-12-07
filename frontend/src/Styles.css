@@ -6,25 +6,25 @@
 :root {
   --sidebar-width: 260px;
   --header-height: 78px;
-  --ink: #111216;
-  --ink-navy: #090a0e;
-  --ink-deep: #090a0e;
-  --ink-secondary: #4a4b52;
-  --muted: #6b6d76;
-  --teal: #ed3448;
-  --teal-primary: #ed3448;
-  --teal-hover: #cf2035;
-  --teal-accent: #d52b3e;
-  --teal-soft: #fff0f1;
-  --line: #e7e7ea;
-  --border-card: #e5e5e9;
-  --paper: #f8f8f9;
-  --paper-alt: #f5f5f6;
-  --background: #f5f5f6;
-  --text-primary: #111216;
-  --text-secondary: #6b6d76;
+  --ink: #0f172a;
+  --ink-navy: #0a0a0d;
+  --ink-deep: #0a0a0d;
+  --ink-secondary: #475569;
+  --muted: #64748b;
+  --teal: #e53935;
+  --teal-primary: #e53935;
+  --teal-hover: #c62828;
+  --teal-accent: #e53935;
+  --teal-soft: rgba(229, 57, 53, 0.1);
+  --line: #e2e8f0;
+  --border-card: #e2e8f0;
+  --paper: #f8fafc;
+  --paper-alt: #f8fafc;
+  --background: #f8fafc;
+  --text-primary: #0f172a;
+  --text-secondary: #64748b;
   --card-bg: #ffffff;
-  --surface-secondary: #f7faf9;
+  --surface-secondary: #f8fafc;
 }
 
 * {
@@ -6776,25 +6776,25 @@ body {
 :root {
   --sidebar-width: 260px;
   --header-height: 78px;
-  --ink: #111216;
-  --ink-navy: #090a0e;
-  --ink-deep: #090a0e;
-  --ink-secondary: #4a4b52;
-  --muted: #6b6d76;
-  --teal: #ed3448;
-  --teal-primary: #ed3448;
-  --teal-hover: #cf2035;
-  --teal-accent: #d52b3e;
-  --teal-soft: #fff0f1;
-  --line: #e7e7ea;
-  --border-card: #e5e5e9;
-  --paper: #f8f8f9;
-  --paper-alt: #f5f5f6;
-  --background: #f5f5f6;
-  --text-primary: #111216;
-  --text-secondary: #6b6d76;
+  --ink: #0f172a;
+  --ink-navy: #0a0a0d;
+  --ink-deep: #0a0a0d;
+  --ink-secondary: #475569;
+  --muted: #64748b;
+  --teal: #e53935;
+  --teal-primary: #e53935;
+  --teal-hover: #c62828;
+  --teal-accent: #e53935;
+  --teal-soft: rgba(229, 57, 53, 0.1);
+  --line: #e2e8f0;
+  --border-card: #e2e8f0;
+  --paper: #f8fafc;
+  --paper-alt: #f8fafc;
+  --background: #f8fafc;
+  --text-primary: #0f172a;
+  --text-secondary: #64748b;
   --card-bg: #ffffff;
-  --surface-secondary: #f7faf9;
+  --surface-secondary: #f8fafc;
 }
 
 * {
@@ -11272,4 +11272,686 @@ body {
   .fm-onboarding-progress-block .fm-progress i {
     transform: none;
   }
+}
+
+
+/* ==========================================================================
+   MODERN ENTERPRISE SAAS DASHBOARD POLISH & ANIMATIONS
+   ========================================================================== */
+
+@keyframes auronDashEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.app-sidebar {
+  background: linear-gradient(180deg, #0a0a0d 0%, #11131b 100%) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+.app-main,
+.app-content {
+  animation: auronDashEnter 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.app-content h1,
+.app-content h2,
+.app-content h3 {
+  font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.kpi-card,
+.dashboard-card,
+.stat-card,
+.metric-card,
+.panel,
+.card {
+  border-radius: 16px !important;
+  border: 1px solid #e2e8f0 !important;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.04) !important;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.kpi-card:hover,
+.dashboard-card:hover,
+.stat-card:hover,
+.metric-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(229, 57, 53, 0.45) !important;
+  box-shadow: 0 14px 32px rgba(229, 57, 53, 0.08) !important;
+}
+/* =========================================
+   CENTERED REGISTRATION LAYOUT, INFO, FOOTER & POPUP
+========================================= */
+
+.reg-page-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(237, 52, 72, 0.08), transparent 55%),
+    #f5f5f6;
+}
+
+.reg-top-bar {
+  width: 100%;
+  padding: 18px 32px;
+  border-bottom: 1px solid #e5e5e9;
+  background: #ffffff;
+}
+
+.reg-brand-only {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.reg-brand-logo-img {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  object-fit: contain;
+  display: block;
+  flex-shrink: 0;
+}
+
+.reg-brand-text-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.reg-brand-text {
+  color: #111216;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  line-height: 1.1;
+}
+
+.reg-brand-sub {
+  color: #6b6d76;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.reg-main-center {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 36px 20px;
+}
+
+.reg-center-card {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 34px 36px;
+  border: 1px solid #e5e5e9;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 20px 55px rgba(17, 18, 22, 0.07);
+}
+
+.reg-center-card h2 {
+  margin: 12px 0 6px;
+  color: #111216;
+  font-size: 26px;
+  font-weight: 750;
+}
+
+.reg-subtitle {
+  margin: 0;
+  color: #6b6d76;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.reg-info-box {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 20px 0 24px;
+}
+
+.reg-info-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #e9e9ee;
+  border-radius: 10px;
+  background: #fafafb;
+}
+
+.reg-info-badge {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 7px;
+  background: #fff0f1;
+  color: #d52b3e;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.reg-info-row strong {
+  display: block;
+  margin-bottom: 3px;
+  color: #111216;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.reg-info-row p {
+  margin: 0;
+  color: #6b6d76;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.reg-footer {
+  padding: 20px 24px;
+  border-top: 1px solid #e5e5e9;
+  background: #ffffff;
+  text-align: center;
+  color: #6b6d76;
+  font-size: 12px;
+}
+
+.reg-footer p {
+  margin: 0 0 4px;
+  color: #111216;
+  font-weight: 600;
+}
+
+.reg-footer span {
+  font-size: 11px;
+  color: #777983;
+}
+
+/* Popup Modal */
+
+.reg-popup-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(9, 10, 14, 0.72);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  animation: regPopupFadeIn 0.2s ease-out both;
+}
+
+.reg-popup-card {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  padding: 34px 28px 28px;
+  border: 1px solid #e5e5e9;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #111216;
+  text-align: center;
+  box-shadow: 0 24px 70px rgba(17, 18, 22, 0.26);
+  animation: regPopupSlideIn 0.25s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.reg-popup-card.error {
+  border-top: 4px solid #ed3448;
+}
+
+.reg-popup-card.success {
+  border-top: 4px solid #16804a;
+}
+
+.reg-popup-close {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 1px solid #e5e5e9;
+  border-radius: 50%;
+  background: #f7f7f9;
+  color: #536170;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.reg-popup-close:hover {
+  border-color: #ed3448;
+  background: #fff0f1;
+  color: #d52b3e;
+}
+
+.reg-popup-icon {
+  display: grid;
+  width: 54px;
+  height: 54px;
+  place-items: center;
+  margin: 0 auto 16px;
+  border-radius: 50%;
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.reg-popup-icon.error {
+  border: 1px solid #f2c6cb;
+  background: #fff0f1;
+  color: #d52b3e;
+}
+
+.reg-popup-icon.success {
+  border: 1px solid #b9e5d4;
+  background: #edfbf4;
+  color: #16804a;
+}
+
+.reg-popup-card h3 {
+  margin: 0 0 10px;
+  color: #111216;
+  font-size: 20px;
+  font-weight: 750;
+}
+
+.reg-popup-card p {
+  margin: 0 0 22px;
+  color: #565760;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.reg-popup-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 18px;
+  border: none;
+  border-radius: 8px;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.reg-popup-btn.error {
+  background: #ed3448;
+  box-shadow: 0 7px 18px rgba(237, 52, 72, 0.2);
+}
+
+.reg-popup-btn.error:hover {
+  background: #cf2035;
+  transform: translateY(-1px);
+}
+
+.reg-popup-btn.success {
+  background: #16804a;
+  box-shadow: 0 7px 18px rgba(22, 128, 74, 0.2);
+}
+
+.reg-popup-btn.success:hover {
+  background: #12663b;
+  transform: translateY(-1px);
+}
+
+@keyframes regPopupFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes regPopupSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 650px) {
+  .reg-top-bar {
+    padding: 16px 20px;
+  }
+
+  .reg-center-card {
+    padding: 24px 18px;
+  }
+
+  .reg-info-box {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+/* Global Dashboard Table, Button & Input Polish */
+.app-content table tbody tr {
+  transition: background 0.15s ease;
+}
+
+.app-content table tbody tr:hover {
+  background: rgba(229, 57, 53, 0.04);
+}
+
+.app-content button,
+.app-content .btn-primary {
+  transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+.app-content input:focus,
+.app-content select:focus,
+.app-content textarea:focus {
+  outline: 2px solid rgba(229, 57, 53, 0.22);
+  border-color: #e53935;
+}
+
+
+/* ==========================================================================
+   DARK-GLASS ENTERPRISE SAAS DASHBOARD (Reference Image Aligned)
+   ========================================================================== */
+
+.app-shell,
+.app-main,
+.app-content {
+  background: radial-gradient(circle at 82% 8%, rgba(229, 57, 53, 0.12), transparent 38%), #090b10 !important;
+  color: #f8fafc !important;
+}
+
+.app-header {
+  background: rgba(13, 16, 23, 0.85) !important;
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  color: #f8fafc !important;
+}
+
+.app-sidebar {
+  background: linear-gradient(180deg, #0b0d14 0%, #090b10 100%) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+.kpi-card,
+.dashboard-card,
+.stat-card,
+.metric-card,
+.panel,
+.card {
+  background: rgba(18, 22, 34, 0.88) !important;
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  color: #f8fafc !important;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.35) !important;
+}
+
+.kpi-card:hover,
+.dashboard-card:hover,
+.stat-card:hover,
+.metric-card:hover {
+  border-color: rgba(229, 57, 53, 0.55) !important;
+  box-shadow: 0 20px 48px rgba(229, 57, 53, 0.16) !important;
+}
+
+.app-content h1,
+.app-content h2,
+.app-content h3,
+.app-content h4,
+.app-content strong {
+  color: #ffffff;
+}
+
+.app-content p,
+.app-content small,
+.app-content label {
+  color: #94a3b8;
+}
+
+.app-content input,
+.app-content select,
+.app-content textarea {
+  background: #0d1017 !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #f8fafc !important;
+  border-radius: 10px !important;
+}
+
+.app-content table {
+  color: #e2e8f0 !important;
+}
+
+.app-content table th {
+  color: #94a3b8 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+.app-content table td {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+
+.app-content table tbody tr:hover {
+  background: rgba(229, 57, 53, 0.08) !important;
+}
+
+
+/* ==========================================================================
+   FORCE FULL DARK-GLASS CANVAS & READABLE HEADER/CARDS
+   ========================================================================== */
+
+html,
+body,
+#root,
+.app-shell,
+.app-body,
+.app-workspace,
+.app-main,
+.app-content,
+.main-content,
+.dashboard-page,
+.business-dashboard,
+.role-dashboard {
+  background-color: #090b10 !important;
+  color: #f8fafc !important;
+}
+
+.app-header,
+.app-header span,
+.app-header strong,
+.app-header b,
+.app-header p {
+  color: #f8fafc !important;
+}
+
+.app-header button {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+}
+
+.app-header button:hover {
+  background: #e53935 !important;
+  border-color: #e53935 !important;
+}
+
+.app-header small,
+.app-header .header-subtitle {
+  color: #94a3b8 !important;
+}
+
+.app-content section,
+.app-content .section-card,
+.app-content .workspace-card,
+.app-content .info-card,
+.app-content .summary-card,
+.app-content .overview-card {
+  background: rgba(18, 22, 34, 0.9) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  color: #f8fafc !important;
+  border-radius: 18px !important;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.35) !important;
+}
+
+.app-content .info-item,
+.app-content .detail-box,
+.app-content .stat-box {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 12px !important;
+}
+
+
+/* ==========================================================================
+   RED BORDER + BRIGHTER LIFT-UP HOVER ON ALL DASHBOARD CARDS
+   ========================================================================== */
+
+.kpi-card,
+.dashboard-card,
+.stat-card,
+.metric-card,
+.panel,
+.card,
+.app-content section,
+.app-content .section-card,
+.app-content .workspace-card,
+.app-content .info-card,
+.app-content .summary-card,
+.app-content .overview-card {
+  border: 1px solid rgba(229, 57, 53, 0.35) !important;
+  transition: transform 0.24s cubic-bezier(0.2, 0.7, 0.2, 1), border-color 0.24s ease, box-shadow 0.24s ease, filter 0.24s ease !important;
+}
+
+.kpi-card:hover,
+.dashboard-card:hover,
+.stat-card:hover,
+.metric-card:hover,
+.app-content .section-card:hover,
+.app-content .workspace-card:hover,
+.app-content .info-card:hover,
+.app-content .summary-card:hover,
+.app-content .overview-card:hover {
+  transform: translateY(-6px) !important;
+  border-color: #e53935 !important;
+  filter: brightness(1.12) !important;
+  box-shadow: 0 22px 48px rgba(229, 57, 53, 0.25) !important;
+}
+
+
+/* ==========================================================================
+   UNIVERSAL DARK-GLASS CARDS & HEADINGS ACROSS ALL DASHBOARD ROUTES
+   ========================================================================== */
+
+.app-content h1,
+.app-content h2,
+.app-content h3,
+.app-content h4,
+.app-header h1,
+.app-header h2,
+.app-header h3 {
+  color: #ffffff !important;
+}
+
+.app-content [class*="card"],
+.app-content [class*="panel"],
+.app-content [class*="box"] {
+  background: rgba(18, 22, 34, 0.92) !important;
+  border: 1px solid rgba(229, 57, 53, 0.35) !important;
+  color: #f8fafc !important;
+  border-radius: 16px !important;
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, filter 0.22s ease !important;
+}
+
+.app-content [class*="card"]:hover {
+  border-color: #e53935 !important;
+  box-shadow: 0 18px 40px rgba(229, 57, 53, 0.18) !important;
+}
+
+
+/* ==========================================================================
+   WHITE / LIGHT CANVAS OVERRIDE FOR DASHBOARD MAIN AREA
+   ========================================================================== */
+
+html,
+body,
+#root,
+.app-shell,
+.app-body,
+.app-workspace,
+.app-main,
+.app-content,
+.main-content,
+.dashboard-page,
+.business-dashboard,
+.role-dashboard {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+.app-content h1,
+.app-content h2,
+.app-content h3,
+.app-content h4 {
+  color: #0f172a !important;
+}
+
+.app-content p,
+.app-content small,
+.app-content label {
+  color: #64748b !important;
+}
+
+
+/* Clean White Cards + Crisp Dark Text on Light Dashboard Canvas */
+.app-content [class*="card"],
+.app-content [class*="panel"],
+.app-content [class*="box"] {
+  background: #ffffff !important;
+  color: #0f172a !important;
+}
+
+.app-content [class*="card"] h1,
+.app-content [class*="card"] h2,
+.app-content [class*="card"] h3,
+.app-content [class*="card"] strong,
+.app-content [class*="panel"] h1,
+.app-content [class*="panel"] h2,
+.app-content [class*="panel"] h3,
+.app-content [class*="panel"] strong {
+  color: #0f172a !important;
+}
+
+
+/* Proper Checkbox & Radio Size + Inline Alignment */
+.app-content input[type="checkbox"],
+.app-content input[type="radio"] {
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  min-height: 16px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  accent-color: #e53935;
+  cursor: pointer;
+  display: inline-block !important;
+  vertical-align: middle;
 }

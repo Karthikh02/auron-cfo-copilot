@@ -1,0 +1,128 @@
+.auron-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background: #0a0a0d;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  animation: auronIntroFadeOut 0.45s ease 1.4s forwards;
+}
+
+.auron-intro-grid {
+  position: absolute;
+  inset: 0;
+  opacity: 0.16;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.auron-intro-glow {
+  position: absolute;
+  width: 440px;
+  height: 440px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(229, 57, 53, 0.28), transparent 68%);
+  animation: auronPulse 1.6s ease-in-out infinite;
+}
+
+.auron-intro-center {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 24px;
+}
+
+.auron-intro-ring {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  border: 2px solid rgba(229, 57, 53, 0.55);
+  box-shadow: 0 0 36px rgba(229, 57, 53, 0.35);
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.03);
+  animation: auronPopIn 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.auron-intro-logo {
+  width: 58px;
+  height: 58px;
+  object-fit: contain;
+}
+
+.auron-intro-title {
+  margin-top: 22px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  animation: auronSlideUp 0.5s ease 0.18s both;
+}
+
+.auron-intro-title b {
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #ffffff;
+}
+
+.auron-intro-title span {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  color: #e53935;
+}
+
+.auron-intro-tag {
+  margin: 10px 0 22px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: #94a3b8;
+  animation: auronSlideUp 0.5s ease 0.32s both;
+}
+
+.auron-intro-bar {
+  width: 210px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.auron-intro-bar span {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #e53935, #ff6b4a);
+  animation: auronBarFill 1.35s cubic-bezier(0.2, 0.7, 0.2, 1) 0.1s forwards;
+}
+
+@keyframes auronPopIn {
+  from { opacity: 0; transform: scale(0.72); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes auronSlideUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes auronBarFill {
+  to { width: 100%; }
+}
+
+@keyframes auronPulse {
+  0%, 100% { transform: scale(0.95); opacity: 0.75; }
+  50% { transform: scale(1.06); opacity: 1; }
+}
+
+@keyframes auronIntroFadeOut {
+  to { opacity: 0; visibility: hidden; }
+}

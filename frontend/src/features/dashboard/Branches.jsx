@@ -1,8 +1,31 @@
-
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import MainLayout from "../../components/layout/MainLayout";
-import { apiRequest } from "../auth/AuthService";
+import { apiRequest, setOrganisationId } from "../auth/AuthService";
+
+function getInitialOrganizationId(user) {
+  const firstOrg = Array.isArray(user?.organizations)
+    ? user.organizations[0]
+    : null;
+
+  const storedId =
+    typeof window !== "undefined"
+      ? localStorage.getItem("org_id") ||
+        localStorage.getItem("X-Organisation-ID") ||
+        localStorage.getItem("organization_id") ||
+        localStorage.getItem("organisation_id")
+      : null;
+
+  return (
+    firstOrg?.organization_id ??
+    firstOrg?.organization?.id ??
+    firstOrg?.id ??
+    user?.organization_id ??
+    user?.organization?.id ??
+    storedId ??
+    null
+  );
+}
 
 function Branches() {
   const location = useLocation();
@@ -10,8 +33,9 @@ function Branches() {
 
   const user = location.state?.user;
 
-  const organizationId =
-    user?.organizations?.[0]?.organization_id;
+  const [organizationId, setOrganizationIdState] = useState(() =>
+    getInitialOrganizationId(user)
+  );
 
   // Data states
   const [branches, setBranches] = useState([]);
@@ -39,11 +63,38 @@ function Branches() {
 
   // Convert API response into an array
   const getList = (data) => {
-    return Array.isArray(data) ? data : data.results || [];
+    return Array.isArray(data) ? data : data?.results || [];
+  };
+
+  const ensureOrganizationId = async () => {
+    let resolvedId = getInitialOrganizationId(user) || organizationId;
+
+    if (!resolvedId) {
+      try {
+        const orgData = await apiRequest("/organizations/");
+        const orgList = getList(orgData);
+        if (orgList.length > 0) {
+          resolvedId =
+            orgList[0].organization_id ??
+            orgList[0].organization?.id ??
+            orgList[0].id ??
+            null;
+        }
+      } catch (_) {
+        // Ignore and fall back to null check
+      }
+    }
+
+    if (resolvedId) {
+      setOrganizationIdState(resolvedId);
+      setOrganisationId(resolvedId);
+    }
+
+    return resolvedId;
   };
 
   // Fetch branches
-  const fetchBranches = async () => {
+  const fetchBranches = async (activeOrgId) => {
     try {
       const data = await apiRequest("/organizations/branches/");
       const branchList = getList(data);
@@ -54,7 +105,11 @@ function Branches() {
             ? item.organization?.id
             : item.organization;
 
-        return String(itemOrganizationId) === String(organizationId);
+        return (
+          !activeOrgId ||
+          itemOrganizationId == null ||
+          String(itemOrganizationId) === String(activeOrgId)
+        );
       });
 
       setBranches(organizationBranches);
@@ -64,7 +119,7 @@ function Branches() {
   };
 
   // Fetch departments
-  const fetchDepartments = async () => {
+  const fetchDepartments = async (activeOrgId) => {
     try {
       const data = await apiRequest("/organizations/departments/");
       const departmentList = getList(data);
@@ -75,7 +130,11 @@ function Branches() {
             ? item.organization?.id
             : item.organization;
 
-        return String(itemOrganizationId) === String(organizationId);
+        return (
+          !activeOrgId ||
+          itemOrganizationId == null ||
+          String(itemOrganizationId) === String(activeOrgId)
+        );
       });
 
       setDepartments(organizationDepartments);
@@ -86,17 +145,20 @@ function Branches() {
 
   // Load page data
   const loadPageData = async () => {
-    if (!organizationId) {
-      setError("Organization information is not available.");
-      return;
-    }
-
     setLoading(true);
     setError("");
 
+    const activeOrgId = await ensureOrganizationId();
+
+    if (!activeOrgId) {
+      setError("Organization information is not available.");
+      setLoading(false);
+      return;
+    }
+
     await Promise.all([
-      fetchBranches(),
-      fetchDepartments(),
+      fetchBranches(activeOrgId),
+      fetchDepartments(activeOrgId),
     ]);
 
     setLoading(false);
@@ -109,7 +171,7 @@ function Branches() {
     }
 
     loadPageData();
-  }, [user, organizationId, navigate]);
+  }, [user, navigate]);
 
   // Reset form
   const resetForm = () => {
@@ -160,13 +222,14 @@ function Branches() {
       return;
     }
 
-    if (!organizationId) {
+    const activeOrgId = await ensureOrganizationId();
+    if (!activeOrgId) {
       setError("Organization information is not available.");
       return;
     }
 
     const payload = {
-      organization: organizationId,
+      organization: activeOrgId,
       branch_name: branchName.trim(),
       department: department ? Number(department) : null,
       address: address.trim(),
@@ -200,7 +263,7 @@ function Branches() {
       }
 
       resetForm();
-      await fetchBranches();
+      await fetchBranches(activeOrgId);
     } catch (err) {
       const responseData = err.responseData;
       const limitData = responseData?.upgrade_required
@@ -249,7 +312,7 @@ function Branches() {
           : "Branch deactivated successfully."
       );
 
-      await fetchBranches();
+      await fetchBranches(organizationId);
     } catch (err) {
       setError(err.message || "Failed to update branch status.");
     }

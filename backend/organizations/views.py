@@ -1,4 +1,3 @@
-
 import logging
 import os
 import smtplib
@@ -207,7 +206,7 @@ def _provision_demo_workspace(demo, admin_user, organization_data):
         user=owner,
         organization=organization,
         role=business_owner_role,
-        status="invited",
+        status="active",
     )
 
     OrganizationSubscription.objects.create(
@@ -903,12 +902,20 @@ class OrganizationFinancialSettingsView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_organization(self):
-
-        membership = OrganisationMembership.objects.filter(
+        org_id = (
+            self.request.headers.get("X-Organisation-ID")
+            or self.request.query_params.get("organization_id")
+        )
+        qs = OrganisationMembership.objects.filter(
             user=self.request.user,
             status="active",
             organization__approval_status="approved"
-        ).select_related("organization").first()
+        ).select_related("organization")
+
+        if org_id:
+            qs = qs.filter(organization_id=org_id)
+
+        membership = qs.first()
 
         if not membership:
             raise PermissionDenied(
@@ -1111,7 +1118,7 @@ class OrganizationLogoUploadView(APIView):
             )
 
         membership = OrganisationMembership.objects.filter(
-            user=request.user,
+            user=self.request.user,
             organization_id=organization_id,
             status="active",
             organization__approval_status="approved"
@@ -1369,3 +1376,11 @@ class DemoRequestApprovalView(APIView):
             )
 
         return Response(response_data, status=status.HTTP_200_OK)
+# ```[cite: 27]
+
+# ---
+
+# ### One Important Check on Existing Owners in Your Database
+# If your owner account was already provisioned before this change and its `OrganisationMembership` row still has `status="invited"` (or `Organization.approval_status` is `"pending"`), you can update that membership row in Django Admin or shell to `status="active"` and set `Organization.approval_status="approved"`. Also make sure your login/OTP serializer in `accounts` includes `organizations` on the `user` object so `Sidebar.jsx` and `Header.jsx` see `organization.role` and `organization.organization_name`[cite: 17, 19, 20, 27].
+
+# Which endpoint or serializer builds the `user` object returned on login/OTP verification in `accounts`?

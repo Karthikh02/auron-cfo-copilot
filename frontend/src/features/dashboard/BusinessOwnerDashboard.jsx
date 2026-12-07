@@ -1,16 +1,44 @@
-
 import { useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import MainLayout from "../../components/layout/MainLayout";
-import { apiRequest } from "../auth/AuthService";
+import { apiRequest, setOrganisationId } from "../auth/AuthService";
 import DemoAccessSummary from "./DemoAccessSummary";
+
+function resolveOrganizationId(user, fallbackOrg) {
+  const firstOrg = Array.isArray(user?.organizations)
+    ? user.organizations[0]
+    : null;
+
+  const storedId =
+    typeof window !== "undefined"
+      ? localStorage.getItem("org_id") ||
+        localStorage.getItem("X-Organisation-ID") ||
+        localStorage.getItem("organization_id") ||
+        localStorage.getItem("organisation_id")
+      : null;
+
+  return (
+    fallbackOrg?.organization_id ??
+    fallbackOrg?.organization?.id ??
+    fallbackOrg?.id ??
+    firstOrg?.organization_id ??
+    firstOrg?.organization?.id ??
+    firstOrg?.id ??
+    user?.organization_id ??
+    user?.organization?.id ??
+    storedId ??
+    null
+  );
+}
 
 function BusinessOwnerDashboard() {
   const location = useLocation();
   const navigate = useNavigate();
 
   const user = location.state?.user;
-  const organization = user?.organizations?.[0];
+  const [resolvedOrg, setResolvedOrg] = useState(
+    () => user?.organizations?.[0] || user?.organization || null
+  );
 
   const [dashboardData, setDashboardData] = useState({
     accounts: [],
@@ -29,6 +57,38 @@ function BusinessOwnerDashboard() {
     return Array.isArray(data) ? data : data?.results || [];
   };
 
+  const resolveOrganization = async () => {
+    let org = user?.organizations?.[0] || user?.organization || null;
+    let orgId = resolveOrganizationId(user, org);
+
+    if (!org || !orgId) {
+      try {
+        const orgResponse = await apiRequest("/organizations/");
+        const orgList = getList(orgResponse);
+        if (orgList.length > 0) {
+          org = orgList[0];
+          orgId =
+            org.organization_id ??
+            org.organization?.id ??
+            org.id ??
+            orgId;
+        }
+      } catch (_) {
+        // Ignore if endpoint is not used or returns empty
+      }
+    }
+
+    if (org) {
+      setResolvedOrg((prev) => ({ ...prev, ...org }));
+    }
+
+    if (orgId) {
+      setOrganisationId(orgId);
+    }
+
+    return { org, orgId };
+  };
+
   // Fetch dashboard information.
   const fetchDashboardData = async () => {
     setLoading(true);
@@ -36,12 +96,8 @@ function BusinessOwnerDashboard() {
     setTrendError("");
 
     try {
-      const organizationId =
-        organization?.organization_id ??
-        organization?.organization?.id ??
-        organization?.id ??
-        user?.organization_id ??
-        user?.organization?.id;
+      const { orgId: organizationId } = await resolveOrganization();
+
       const trendRequest = organizationId
         ? apiRequest(
             `/transactions/analytics/?organization_id=${encodeURIComponent(
@@ -53,6 +109,7 @@ function BusinessOwnerDashboard() {
         : Promise.resolve({
             error: new Error("Organization ID is not available."),
           });
+
       const dashboardRequest = Promise.all([
         apiRequest("/organizations/cash-accounts/"),
         apiRequest("/organizations/bank-accounts/"),
@@ -62,6 +119,7 @@ function BusinessOwnerDashboard() {
       ])
         .then((data) => ({ data }))
         .catch((requestError) => ({ error: requestError }));
+
       const [dashboardResult, trendResult] = await Promise.all([
         dashboardRequest,
         trendRequest,
@@ -118,6 +176,8 @@ function BusinessOwnerDashboard() {
   if (!user) {
     return null;
   }
+
+  const organization = resolvedOrg;
 
   // Calculate dashboard summaries.
   const activeAccounts = dashboardData.accounts.filter(
@@ -269,7 +329,9 @@ function BusinessOwnerDashboard() {
             <div className="organization-detail">
               <span>Company Name</span>
               <strong>
-                {organization?.organization_name || "Not available"}
+                {organization?.organization_name ||
+                  organization?.name ||
+                  "Not available"}
               </strong>
             </div>
 
@@ -396,9 +458,7 @@ function BusinessOwnerDashboard() {
                   aria-label={`Monthly revenue and expenses: ${cashMovement
                     .map(
                       (item) =>
-                        `${item.period}, revenue ${formatCurrency(
-                          item.total_inflow
-                        )}, expenses ${formatCurrency(item.total_outflow)}`
+                        `${item.period}, revenue ${formatCurrency( item.total_inflow )}, expenses${formatCurrency(item.total_outflow)}`
                     )
                     .join("; ")}`}
                 >

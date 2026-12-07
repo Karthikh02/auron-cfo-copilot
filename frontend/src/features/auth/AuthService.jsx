@@ -1,16 +1,7 @@
-
-
-
 const API_URL = (
   import.meta.env.VITE_API_URL ||
   `http://${typeof window !== "undefined" ? window.location.hostname : "localhost"}:8000/api`
 ).replace(/\/$/, "");
-
-
-// const API_URL = (
-//   import.meta.env.VITE_API_URL ||
-//   "https://auron-cfo-backend.onrender.com/api"
-// ).replace(/\/$/, "");
 
 // Get CSRF token from Django cookie
 const getCSRFToken = () => {
@@ -22,7 +13,6 @@ const getCSRFToken = () => {
 
   return cookieValue ? cookieValue.split("=")[1] : null;
 };
-
 
 // Get selected organisation ID
 const getOrganisationId = () => {
@@ -48,6 +38,35 @@ const getOrganisationId = () => {
   return null;
 };
 
+export const setOrganisationId = (orgId) => {
+  if (typeof window === "undefined") return;
+  if (!orgId) return;
+
+  const normalized = String(orgId);
+  localStorage.setItem("org_id", normalized);
+  localStorage.setItem("X-Organisation-ID", normalized);
+};
+
+const extractOrgIdFromAuthResponse = (data) => {
+  const topLevelOrg = Array.isArray(data?.organizations)
+    ? data.organizations[0]
+    : null;
+  const nestedOrg = Array.isArray(data?.user?.organizations)
+    ? data.user.organizations[0]
+    : null;
+  const firstOrg = topLevelOrg || nestedOrg;
+
+  return (
+    firstOrg?.organization_id ??
+    firstOrg?.organization?.id ??
+    firstOrg?.id ??
+    data?.user?.organization_id ??
+    data?.user?.organization?.id ??
+    data?.organization_id ??
+    data?.organization?.id ??
+    null
+  );
+};
 
 // Common API request function
 export const apiRequest = async (endpoint, options = {}) => {
@@ -127,7 +146,6 @@ export const apiRequest = async (endpoint, options = {}) => {
   return data;
 };
 
-
 // Public API request function.
 // Does not attach an old organisation ID.
 export const publicApiRequest = async (endpoint, options = {}) => {
@@ -176,7 +194,6 @@ export const publicApiRequest = async (endpoint, options = {}) => {
   return data;
 };
 
-
 // Login API
 export const loginUser = async (email, password) => {
   return await apiRequest("/accounts/login/", {
@@ -185,18 +202,56 @@ export const loginUser = async (email, password) => {
   });
 };
 
-
 // Verify Login OTP API
 export const verifyLoginOTP = async (challengeId, otp) => {
-  return await apiRequest("/accounts/login/verify-otp/", {
+  const data = await apiRequest("/accounts/login/verify-otp/", {
     method: "POST",
     body: JSON.stringify({
       challenge_id: challengeId,
       otp: otp,
     }),
   });
+
+  const orgId = extractOrgIdFromAuthResponse(data);
+  if (orgId) {
+    setOrganisationId(orgId);
+  }
+
+  const normalizedUser = data.user || {
+    user_id: data.user_id,
+    email: data.email,
+    full_name: data.full_name,
+    is_superuser: Boolean(data.is_superuser),
+    organizations: Array.isArray(data.organizations) ? data.organizations : [],
+  };
+
+  if (typeof window !== "undefined") {
+    localStorage.setItem("user", JSON.stringify(normalizedUser));
+  }
+
+  return {
+    ...data,
+    user: normalizedUser,
+  };
 };
 
+// Fetch current authenticated user profile
+export const getCurrentUserProfile = async () => {
+  const profile = await apiRequest("/accounts/profile/", {
+    method: "GET",
+  });
+
+  const orgId = extractOrgIdFromAuthResponse(profile);
+  if (orgId) {
+    setOrganisationId(orgId);
+  }
+
+  if (typeof window !== "undefined") {
+    localStorage.setItem("user", JSON.stringify(profile));
+  }
+
+  return profile;
+};
 
 // Public Organization Registration API
 export const registerUser = async (userData) => {
@@ -205,7 +260,6 @@ export const registerUser = async (userData) => {
     body: JSON.stringify(userData),
   });
 };
-
 
 // Resend Login OTP API
 export const resendLoginOTP = async (challengeId) => {
@@ -217,7 +271,6 @@ export const resendLoginOTP = async (challengeId) => {
   });
 };
 
-
 // Create public Razorpay order
 export const createPublicOrder = async (email, plan) => {
   return await publicApiRequest("/ai/billing/public/create-order/", {
@@ -228,7 +281,6 @@ export const createPublicOrder = async (email, plan) => {
     }),
   });
 };
-
 
 // Verify public Razorpay payment
 export const verifyPublicPayment = async (paymentData) => {
