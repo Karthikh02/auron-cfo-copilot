@@ -68,7 +68,18 @@ function Login() {
         setError("OTP challenge was not received. Please try again.");
       }
     } catch (err) {
-      setError(err.message || "Login failed. Please check your details.");
+      let msg = err.message || "Login failed. Please check your details.";
+      try {
+        const parsed = JSON.parse(msg);
+        msg =
+          parsed?.non_field_errors?.[0] ||
+          parsed?.detail ||
+          parsed?.message ||
+          msg;
+      } catch {
+        // plain string message
+      }
+      setError(msg);
     } finally {
       setLoading(false);
     }
