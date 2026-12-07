@@ -1,10 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-
-const API_BASE = (
-  import.meta.env.VITE_API_URL ||
-  `http://${window.location.hostname}:8000/api`
-).replace(/\/$/, "");
+import { publicApiRequest } from "../auth/AuthService";
 
 const BUSINESS_TYPES = [
   "SME / Growing Business",
@@ -61,20 +57,10 @@ export default function DemoRequestForm() {
         ...form,
         business_email: form.owner_email,
       };
-      const response = await fetch(`${API_BASE}/organizations/demo-requests/`, {
+      const data = await publicApiRequest("/organizations/demo-requests/", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = await response.json();
-      if (!response.ok) {
-        const firstErr =
-          data?.message ||
-          data?.error ||
-          Object.values(data || {})?.[0]?.[0] ||
-          "Unable to submit demo request.";
-        throw new Error(firstErr);
-      }
 
       setPopupData({
         message:
