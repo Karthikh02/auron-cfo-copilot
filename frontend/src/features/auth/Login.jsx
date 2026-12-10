@@ -72,6 +72,7 @@ function Login() {
     try {
       const data = await loginUser(email.trim(), password);
       if (data.otp_required && data.challenge_id) {
+        setEmail(data.email || email.trim());
         setChallengeId(data.challenge_id);
         setOtpStep(true);
         setOtp("");
@@ -269,15 +270,15 @@ function Login() {
             {!otpStep ? (
               <form onSubmit={handleSubmit} className="auth-form">
                 <div className="auth-field">
-                  <label htmlFor="login-email">Email address</label>
+                  <label htmlFor="login-email">Email or username</label>
                   <input
                     id="login-email"
-                    type="email"
+                    type="text"
                     required
-                    placeholder="you@company.com"
+                    placeholder="you@company.com or your username"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    autoComplete="email"
+                    autoComplete="username"
                   />
                 </div>
 

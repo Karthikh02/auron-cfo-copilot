@@ -28,7 +28,7 @@ from organizations.models import Department
 
 class LoginSerializer(serializers.Serializer):
 
-    email = serializers.EmailField()
+    email = serializers.CharField(trim_whitespace=True)
 
     password = serializers.CharField(
         write_only=True,
@@ -37,14 +37,19 @@ class LoginSerializer(serializers.Serializer):
 
     def validate(self, attrs):
 
-        email = attrs.get("email")
+        identifier = attrs.get("email", "").strip()
         password = attrs.get("password")
 
         User = get_user_model()
 
-        user_obj = User.objects.filter(
-            email__iexact=email
-        ).first()
+        if "@" in identifier:
+            user_obj = User.objects.filter(email__iexact=identifier).first()
+            if not user_obj:
+                user_obj = User.objects.filter(username__iexact=identifier).first()
+        else:
+            user_obj = User.objects.filter(username__iexact=identifier).first()
+            if not user_obj:
+                user_obj = User.objects.filter(email__iexact=identifier).first()
 
         if not user_obj:
             raise serializers.ValidationError(
