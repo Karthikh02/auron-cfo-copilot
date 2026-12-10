@@ -268,3 +268,20 @@ class LoginOTPChallenge(models.Model):
 
     def __str__(self):
         return f"Login OTP - {self.user.email}"
+
+
+class PasswordResetOTPChallenge(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="password_reset_otp_challenges",
+    )
+    otp_hash = models.CharField(max_length=256)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    is_verified = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Password reset OTP - {self.user.email}"

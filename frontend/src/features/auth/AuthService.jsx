@@ -202,6 +202,21 @@ export const loginUser = async (email, password) => {
   });
 };
 
+export const requestPasswordResetOTP = (email) => publicApiRequest("/accounts/password-reset/request-otp/", {
+  method: "POST",
+  body: JSON.stringify({ email }),
+});
+
+export const verifyPasswordResetOTP = (challengeId, otp) => publicApiRequest("/accounts/password-reset/verify-otp/", {
+  method: "POST",
+  body: JSON.stringify({ challenge_id: challengeId, otp }),
+});
+
+export const completePasswordReset = (challengeId, password, confirmPassword) => publicApiRequest("/accounts/password-reset/complete/", {
+  method: "POST",
+  body: JSON.stringify({ challenge_id: challengeId, password, confirm_password: confirmPassword }),
+});
+
 // Verify Login OTP API
 export const verifyLoginOTP = async (challengeId, otp) => {
   const data = await apiRequest("/accounts/login/verify-otp/", {

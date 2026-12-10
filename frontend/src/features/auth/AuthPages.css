@@ -206,6 +206,30 @@
   font-weight: 700;
 }
 
+.auth-forgot-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -8px;
+}
+
+.auth-forgot-row button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: #e53935;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.auth-reset-modal {
+  width: min(100% - 32px, 470px);
+}
+
+.auth-reset-modal .auth-form > .lp-button {
+  width: 100%;
+}
+
 @media (max-width: 900px) {
   .auth-grid,
   .auth-form-row {

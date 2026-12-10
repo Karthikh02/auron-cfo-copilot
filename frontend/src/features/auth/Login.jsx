@@ -5,6 +5,9 @@ import {
   loginUser,
   verifyLoginOTP,
   resendLoginOTP,
+  requestPasswordResetOTP,
+  verifyPasswordResetOTP,
+  completePasswordReset,
 } from "./AuthService";
 
 import "../landing/LandingPage.css";
@@ -48,6 +51,15 @@ function Login() {
 
   const [resendTimer, setResendTimer] = useState(0);
   const [showSubscriptionPopup, setShowSubscriptionPopup] = useState(false);
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [resetStep, setResetStep] = useState(1);
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetOtp, setResetOtp] = useState("");
+  const [resetChallengeId, setResetChallengeId] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [resetError, setResetError] = useState("");
+  const [resetLoading, setResetLoading] = useState(false);
 
   const navigate = useNavigate();
 
@@ -131,6 +143,62 @@ function Login() {
       setError(err.message || "Unable to resend OTP.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleRequestResetOTP = async (event) => {
+    event.preventDefault();
+    setResetError("");
+    setResetLoading(true);
+    try {
+      const data = await requestPasswordResetOTP(resetEmail.trim());
+      if (!data.challenge_id) {
+        setResetError("If an active account exists for that email, a code was sent. Check the address and try again.");
+        return;
+      }
+      setResetChallengeId(data.challenge_id);
+      setResetStep(2);
+    } catch (err) {
+      setResetError(err.message || "Unable to send a verification code.");
+    } finally {
+      setResetLoading(false);
+    }
+  };
+
+  const handleVerifyResetOTP = async (event) => {
+    event.preventDefault();
+    setResetError("");
+    setResetLoading(true);
+    try {
+      await verifyPasswordResetOTP(resetChallengeId, resetOtp.trim());
+      setResetStep(3);
+    } catch (err) {
+      setResetError(err.message || "The code is invalid or expired.");
+    } finally {
+      setResetLoading(false);
+    }
+  };
+
+  const handleCompleteReset = async (event) => {
+    event.preventDefault();
+    setResetError("");
+    if (newPassword !== confirmNewPassword) {
+      setResetError("The passwords do not match.");
+      return;
+    }
+    setResetLoading(true);
+    try {
+      await completePasswordReset(resetChallengeId, newPassword, confirmNewPassword);
+      setShowForgotPassword(false);
+      setResetStep(1);
+      setResetChallengeId("");
+      setPassword("");
+      setEmail(resetEmail);
+      setSuccess("Your password has been changed. Sign in with your new password.");
+    } catch (err) {
+      setResetError(err.message || "Unable to change your password.");
+    } finally {
+      setResetLoading(false);
     }
   };
 
@@ -233,6 +301,18 @@ function Login() {
                       {showPassword ? "Hide" : "Show"}
                     </button>
                   </div>
+                </div>
+
+                <div className="auth-forgot-row">
+                  <button type="button" onClick={() => {
+                    setResetEmail(email);
+                    setResetError("");
+                    setResetOtp("");
+                    setNewPassword("");
+                    setConfirmNewPassword("");
+                    setResetStep(1);
+                    setShowForgotPassword(true);
+                  }}>Forgot password?</button>
                 </div>
 
                 <div className="auth-actions">
@@ -367,6 +447,33 @@ function Login() {
             >
               Go to Plans &amp; Pricing →
             </Link>
+          </div>
+        </div>
+      )}
+
+      {showForgotPassword && (
+        <div className="lp-checkout-overlay" onClick={(event) => {
+          if (event.target === event.currentTarget && !resetLoading) setShowForgotPassword(false);
+        }}>
+          <div className="lp-checkout-modal auth-reset-modal" role="dialog" aria-modal="true" aria-labelledby="reset-title">
+            <button type="button" className="lp-checkout-close" onClick={() => setShowForgotPassword(false)} aria-label="Close">×</button>
+            <div className="lp-eyebrow"><i /> ACCOUNT RECOVERY</div>
+            <h2 id="reset-title">{resetStep === 1 ? "Reset your password" : resetStep === 2 ? "Verify your email" : "Choose a new password"}</h2>
+            <p>{resetStep === 1 ? "Enter your account email and we’ll send a one-time code." : resetStep === 2 ? `Enter the 6-digit code sent to ${resetEmail}.` : "Set and confirm your new password."}</p>
+            {resetError && <div role="alert" className="auth-alert error">{resetError}</div>}
+            {resetStep === 1 && <form className="auth-form" onSubmit={handleRequestResetOTP}>
+              <div className="auth-field"><label htmlFor="reset-email">Email address</label><input id="reset-email" type="email" required autoComplete="email" value={resetEmail} onChange={(event) => setResetEmail(event.target.value)} /></div>
+              <button className="lp-button primary" disabled={resetLoading}>{resetLoading ? "Checking…" : "Check and send code"}</button>
+            </form>}
+            {resetStep === 2 && <form className="auth-form" onSubmit={handleVerifyResetOTP}>
+              <div className="auth-field"><label htmlFor="reset-otp">6-digit code</label><input id="reset-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required value={resetOtp} onChange={(event) => setResetOtp(event.target.value.replace(/\D/g, ""))} /></div>
+              <button className="lp-button primary" disabled={resetLoading}>{resetLoading ? "Verifying…" : "Verify code"}</button>
+            </form>}
+            {resetStep === 3 && <form className="auth-form" onSubmit={handleCompleteReset}>
+              <div className="auth-field"><label htmlFor="reset-new-password">New password</label><input id="reset-new-password" type="password" autoComplete="new-password" required value={newPassword} onChange={(event) => setNewPassword(event.target.value)} /></div>
+              <div className="auth-field"><label htmlFor="reset-confirm-password">Confirm new password</label><input id="reset-confirm-password" type="password" autoComplete="new-password" required value={confirmNewPassword} onChange={(event) => setConfirmNewPassword(event.target.value)} /></div>
+              <button className="lp-button primary" disabled={resetLoading}>{resetLoading ? "Changing password…" : "Change password"}</button>
+            </form>}
           </div>
         </div>
       )}

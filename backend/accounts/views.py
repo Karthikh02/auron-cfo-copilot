@@ -44,6 +44,7 @@ from accounts.models import (
     Role,
     OrganizationInvitation,
     LoginOTPChallenge,
+    PasswordResetOTPChallenge,
 )
 
 # Organization models
@@ -325,6 +326,90 @@ Auron CFO Copilot Team
             },
             status=status.HTTP_200_OK
         )
+
+
+class PasswordResetRequestOTPView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        email = request.data.get("email", "")
+        if not isinstance(email, str) or not email.strip():
+            return Response({"message": "Enter a valid email address."}, status=status.HTTP_400_BAD_REQUEST)
+
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+        user = User.objects.filter(email__iexact=email.strip()).first()
+        # Keep the response identical for unknown and inactive accounts.
+        if not user or not user.is_active:
+            return Response({"message": "If an active account exists for that email, a verification code has been sent."})
+
+        PasswordResetOTPChallenge.objects.filter(user=user, is_verified=False).delete()
+        otp = f"{secrets.randbelow(1000000):06d}"
+        challenge = PasswordResetOTPChallenge.objects.create(
+            user=user,
+            otp_hash=make_password(otp),
+            expires_at=timezone.now() + timedelta(minutes=10),
+        )
+        try:
+            send_mail(
+                "Auron CFO Copilot Password Reset",
+                f"Your password reset code is {otp}. It is valid for 10 minutes. If you did not request this, ignore this email.",
+                settings.DEFAULT_FROM_EMAIL,
+                [user.email],
+                fail_silently=False,
+            )
+        except Exception:
+            challenge.delete()
+            return Response({"message": "Unable to send the verification email. Please try again later."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        return Response({"message": "A verification code has been sent if the account exists.", "challenge_id": str(challenge.id)})
+
+
+class PasswordResetVerifyOTPView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        challenge_id = request.data.get("challenge_id")
+        otp = str(request.data.get("otp", ""))
+        if not challenge_id or not otp.isdigit() or len(otp) != 6:
+            return Response({"message": "Enter the six-digit verification code."}, status=status.HTTP_400_BAD_REQUEST)
+        with transaction.atomic():
+            challenge = PasswordResetOTPChallenge.objects.select_for_update().filter(id=challenge_id).first()
+            if not challenge or challenge.is_verified or challenge.expires_at <= timezone.now():
+                return Response({"message": "This verification code is invalid or expired. Request a new one."}, status=status.HTTP_400_BAD_REQUEST)
+            if challenge.attempts >= 5:
+                return Response({"message": "Too many attempts. Request a new code."}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+            if not check_password(otp, challenge.otp_hash):
+                challenge.attempts += 1
+                challenge.save(update_fields=["attempts"])
+                return Response({"message": "Incorrect verification code."}, status=status.HTTP_400_BAD_REQUEST)
+            challenge.is_verified = True
+            challenge.save(update_fields=["is_verified"])
+        return Response({"message": "Code verified. You can now choose a new password."})
+
+
+class PasswordResetCompleteView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        challenge_id = request.data.get("challenge_id")
+        password = request.data.get("password")
+        confirm_password = request.data.get("confirm_password")
+        if not isinstance(password, str) or not password or password != confirm_password:
+            return Response({"message": "Passwords are required and must match."}, status=status.HTTP_400_BAD_REQUEST)
+        with transaction.atomic():
+            challenge = PasswordResetOTPChallenge.objects.select_for_update().select_related("user").filter(id=challenge_id, is_verified=True).first()
+            if not challenge or challenge.expires_at <= timezone.now():
+                return Response({"message": "Verification expired. Request a new code."}, status=status.HTTP_400_BAD_REQUEST)
+            try:
+                validate_password(password, user=challenge.user)
+            except DjangoValidationError as exc:
+                return Response({"message": " ".join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+            challenge.user.set_password(password)
+            challenge.user.save(update_fields=["password"])
+            challenge.delete()
+            PasswordResetOTPChallenge.objects.filter(user=challenge.user).delete()
+        return Response({"message": "Your password has been changed. Please sign in with your new password."})
 # --------------------------------------------------
 # Employee Invitation API
 # --------------------------------------------------

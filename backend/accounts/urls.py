@@ -14,6 +14,9 @@ from accounts.views import (
     EmployeeUpdateView,
     EmployeeStatusUpdateView,
     OnboardingProgressView,
+    PasswordResetRequestOTPView,
+    PasswordResetVerifyOTPView,
+    PasswordResetCompleteView,
 )
 from accounts.superadmin_views import (
     SuperAdminModelCatalogView,
@@ -32,6 +35,9 @@ urlpatterns = [
         LoginView.as_view(),
         name="login"
     ),
+    path("password-reset/request-otp/", PasswordResetRequestOTPView.as_view(), name="password-reset-request-otp"),
+    path("password-reset/verify-otp/", PasswordResetVerifyOTPView.as_view(), name="password-reset-verify-otp"),
+    path("password-reset/complete/", PasswordResetCompleteView.as_view(), name="password-reset-complete"),
 
     path(
         "login/verify-otp/",
