@@ -35,7 +35,6 @@ import FinancialImports from "./features/dashboard/FinancialImports";
 import FinanceModule from "./features/dashboard/FinanceModule";
 import SuperAdminDashboard from "./features/dashboard/SuperAdminDashboard.jsx";
 
-
 // Authentication protection
 function RequireAuth({ children }) {
   const location = useLocation();
@@ -48,33 +47,54 @@ function RequireAuth({ children }) {
     !location.state?.user
   );
 
-  const [error, setError] = useState(false);
-
   useEffect(() => {
-    if (location.state?.user) return;
+    if (location.state?.user) {
+      setUser(location.state.user);
+      setLoading(false);
+      return;
+    }
+
+    let isMounted = true;
 
     const getProfile = async () => {
       try {
         const data = await apiRequest("/accounts/profile/");
 
-        setUser(data);
+        if (isMounted) {
+          setUser(data);
+        }
       } catch (err) {
         console.error("Session restoration failed:", err);
-        setError(true);
+
+        if (isMounted) {
+          setUser(null);
+        }
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     };
 
     getProfile();
+
+    return () => {
+      isMounted = false;
+    };
   }, [location.state?.user]);
 
   if (loading) {
     return <p>Checking your login session...</p>;
   }
 
-  if (error || !user) {
-    return <Navigate to="/login" replace />;
+  if (!user) {
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: location }}
+      />
+    );
   }
 
   if (!location.state?.user) {
@@ -82,7 +102,10 @@ function RequireAuth({ children }) {
       <Navigate
         to={location.pathname}
         replace
-        state={{ user }}
+        state={{
+          ...location.state,
+          user,
+        }}
       />
     );
   }
@@ -90,11 +113,9 @@ function RequireAuth({ children }) {
   return children;
 }
 
-
 // Permission protection
 function RequirePermission({ permission, children }) {
   const location = useLocation();
-
   const user = location.state?.user;
 
   const permissions =
@@ -113,6 +134,7 @@ function RequirePermission({ permission, children }) {
   return children;
 }
 
+// Super Admin protection
 function RequirePlatformAdmin({ children }) {
   const location = useLocation();
   const user = location.state?.user;
@@ -130,15 +152,19 @@ function RequirePlatformAdmin({ children }) {
   return children;
 }
 
-
 // Role-based dashboard selection
 function DashboardByRole() {
   const location = useLocation();
-
   const user = location.state?.user;
 
   if (user?.is_superuser) {
-    return <Navigate to="/admin" replace state={{ user }} />;
+    return (
+      <Navigate
+        to="/admin"
+        replace
+        state={{ user }}
+      />
+    );
   }
 
   const role =
@@ -150,7 +176,6 @@ function DashboardByRole() {
 
   return <RoleBasedDashboard />;
 }
-
 
 // Main application
 function App() {
@@ -183,7 +208,6 @@ function App() {
           element={<DemoAccountSetup />}
         />
 
-
         {/* Dashboard */}
         <Route
           path="/dashboard"
@@ -193,7 +217,6 @@ function App() {
             </RequireAuth>
           }
         />
-
 
         {/* Organization Profile */}
         <Route
@@ -205,7 +228,6 @@ function App() {
           }
         />
 
-
         {/* Financial Settings */}
         <Route
           path="/financial-settings"
@@ -215,7 +237,6 @@ function App() {
             </RequireAuth>
           }
         />
-
 
         {/* Super Admin */}
         <Route
@@ -229,7 +250,6 @@ function App() {
           }
         />
 
-
         {/* Transactions */}
         <Route
           path="/transactions"
@@ -241,7 +261,6 @@ function App() {
             </RequireAuth>
           }
         />
-
 
         {/* Categories */}
         <Route
@@ -255,7 +274,6 @@ function App() {
           }
         />
 
-
         {/* Financial Imports */}
         <Route
           path="/financial-imports"
@@ -268,7 +286,6 @@ function App() {
           }
         />
 
-
         {/* Branches */}
         <Route
           path="/branches"
@@ -278,7 +295,6 @@ function App() {
             </RequireAuth>
           }
         />
-
 
         {/* Departments */}
         <Route
@@ -290,7 +306,6 @@ function App() {
           }
         />
 
-
         {/* Invite Employees */}
         <Route
           path="/invite-employees"
@@ -301,7 +316,6 @@ function App() {
           }
         />
 
-
         {/* Employees */}
         <Route
           path="/employees"
@@ -311,7 +325,6 @@ function App() {
             </RequireAuth>
           }
         />
-
 
         {/* Finance Modules */}
         {[
@@ -344,7 +357,6 @@ function App() {
             }
           />
         ))}
-
 
         {/* Unknown routes */}
         <Route

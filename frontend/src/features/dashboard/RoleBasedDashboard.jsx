@@ -1,6 +1,7 @@
 
 import { useLocation, useNavigate } from "react-router-dom";
 import MainLayout from "../../components/layout/MainLayout";
+import FinanceIcon from "../../components/icons/FinanceIcon";
 import DemoAccessSummary from "./DemoAccessSummary";
 
 const ROLE_DESCRIPTIONS = {
@@ -38,28 +39,28 @@ function RoleBasedDashboard() {
       description: "View and manage financial transactions.",
       path: "/transactions",
       permission: "transactions.view_transaction",
-      icon: "📊",
+      icon: "transactions",
     },
     {
       title: "Categories",
       description: "View and manage transaction categories.",
       path: "/categories",
       permission: "organizations.view_transactioncategory",
-      icon: "📂",
+      icon: "categories",
     },
     {
       title: "Financial Accounts",
       description: "View your organization's financial accounts.",
       path: "/financial-settings",
       permission: "organizations.view_financialaccount",
-      icon: "🏦",
+      icon: "accounts",
     },
     {
       title: "Opening Balances",
       description: "View financial opening balances.",
       path: "/financial-settings",
       permission: "organizations.view_openingbalance",
-      icon: "💰",
+      icon: "balances",
     },
   ];
 
@@ -210,7 +211,7 @@ function RoleBasedDashboard() {
             <div className="dashboard-stat-card">
               <div className="dashboard-stat-top">
                 <span>Your Role</span>
-                <span className="dashboard-stat-icon">👤</span>
+                <span className="dashboard-stat-icon"><FinanceIcon name="profile" /></span>
               </div>
 
               <h3 className="role-stat-text">{role}</h3>
@@ -220,7 +221,7 @@ function RoleBasedDashboard() {
             <div className="dashboard-stat-card">
               <div className="dashboard-stat-top">
                 <span>Available Modules</span>
-                <span className="dashboard-stat-icon">📁</span>
+                <span className="dashboard-stat-icon"><FinanceIcon name="folder" /></span>
               </div>
 
               <h3>{availableModules.length}</h3>
@@ -230,7 +231,7 @@ function RoleBasedDashboard() {
             <div className="dashboard-stat-card">
               <div className="dashboard-stat-top">
                 <span>Permissions</span>
-                <span className="dashboard-stat-icon">🔐</span>
+                <span className="dashboard-stat-icon"><FinanceIcon name="security" /></span>
               </div>
 
               <h3>{permissions.length}</h3>
@@ -316,7 +317,7 @@ function RoleBasedDashboard() {
                 <article className="role-module-card" key={module.title}>
                   <div className="role-module-card-top">
                     <div className="role-module-icon">
-                      {module.icon}
+                      <FinanceIcon name={module.icon} />
                     </div>
                     <span className="role-module-access">
                       Available
@@ -340,7 +341,7 @@ function RoleBasedDashboard() {
             </div>
           ) : (
             <div className="role-no-modules">
-              <span>📁</span>
+              <span className="role-no-modules-icon"><FinanceIcon name="folder" /></span>
               <h3>No modules available</h3>
               <p>
                 No additional modules are currently available

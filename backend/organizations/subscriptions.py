@@ -251,10 +251,10 @@ SUBSCRIPTION_PLANS = {
 
 SUBSCRIPTION_PLANS["demo"] = {
     "key": "demo",
-    "name": "30-Day Demo",
+    "name": "7-Day Demo",
     "monthly_price_inr": 0,
     "amount_paise": 0,
-    "days": 30,
+    "days": 7,
     "max_users": 3,
     "max_imports_per_month": 10,
     "max_branches": 1,
@@ -269,7 +269,7 @@ SUBSCRIPTION_PLANS["demo"] = {
         "1 branch & up to 3 departments",
         "7-day & 30-day cash-flow forecasts",
         "CSV exports & 100 AI questions/month",
-        "30 days of demo access",
+        "7 days of demo access",
     ],
 }
 
@@ -488,9 +488,14 @@ def get_subscription_summary(organization):
         and DemoAccountSetup.objects.filter(organization=organization).exists()
     )
 
+    expires_at = sub.expires_at
+    if is_demo:
+        seven_day_expiry = sub.started_at + timedelta(days=7)
+        expires_at = min(expires_at, seven_day_expiry) if expires_at else seven_day_expiry
+
     days_remaining = None
-    if sub.expires_at:
-        delta = sub.expires_at - timezone.now()
+    if expires_at:
+        delta = expires_at - timezone.now()
         days_remaining = max(0, delta.days)
 
     return {
@@ -501,7 +506,7 @@ def get_subscription_summary(organization):
         "is_demo": is_demo,
         "status": sub.status,
         "monthly_price_inr": cfg["monthly_price_inr"],
-        "expires_at": sub.expires_at.isoformat() if sub.expires_at else None,
+        "expires_at": expires_at.isoformat() if expires_at else None,
         "days_remaining": days_remaining,
         "limits": {
             "max_users": cfg["max_users"],

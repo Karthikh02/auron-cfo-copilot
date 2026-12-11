@@ -19,7 +19,7 @@ from accounts.models import (
 )
 
 # Organization models
-from organizations.models import Department
+from organizations.models import Department, OrganizationSubscription
 
 
 # --------------------------------------------------
@@ -86,6 +86,22 @@ class LoginSerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 "Your organization is not approved or you do not have an active membership."
             )
+
+        if not user.is_superuser:
+            demo_subscriptions = OrganizationSubscription.objects.filter(
+                organization_id__in=memberships.values("organization_id"),
+                plan="demo",
+            )
+            now = timezone.now()
+            for subscription in demo_subscriptions:
+                demo_expiry = subscription.started_at + timedelta(days=7)
+                if subscription.expires_at:
+                    demo_expiry = min(demo_expiry, subscription.expires_at)
+                if demo_expiry <= now:
+                    raise serializers.ValidationError(
+                        "Your 7-day demo has ended. Choose a plan to continue using Auron CFO Copilot. "
+                        "Upgrade today to keep your workspace and financial tools available."
+                    )
 
         attrs["user"] = user
         attrs["memberships"] = memberships

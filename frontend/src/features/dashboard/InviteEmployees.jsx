@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import MainLayout from "../../components/layout/MainLayout";
+import FinanceIcon from "../../components/icons/FinanceIcon";
 import { apiRequest } from "../auth/AuthService";
 
 const getInvitationErrorMessage = (error) => {
@@ -254,7 +255,7 @@ function InviteEmployees() {
               </div>
 
               <div className="invite-heading-icon">
-                +
+                <FinanceIcon name="add" />
               </div>
             </div>
 
@@ -363,7 +364,7 @@ function InviteEmployees() {
 
           <aside className="invite-information-panel">
             <div className="invite-info-icon">
-              i
+              <FinanceIcon name="info" />
             </div>
 
             <h2>Invitation Details</h2>

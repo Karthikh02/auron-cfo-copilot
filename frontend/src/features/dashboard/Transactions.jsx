@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import MainLayout from "../../components/layout/MainLayout";
+import FinanceIcon from "../../components/icons/FinanceIcon";
 import { apiRequest } from "../auth/AuthService";
 
 function Transactions() {
@@ -399,7 +400,7 @@ function Transactions() {
           <div className="transactions-summary-card">
             <div className="transactions-summary-top">
               <span>Total Transactions</span>
-              <span className="transactions-summary-icon">📋</span>
+              <span className="transactions-summary-icon"><FinanceIcon name="transactions" /></span>
             </div>
             <h2>{transactions.length}</h2>
             <p>All recorded transactions</p>
@@ -408,7 +409,7 @@ function Transactions() {
           <div className="transactions-summary-card">
             <div className="transactions-summary-top">
               <span>Revenue</span>
-              <span className="transactions-summary-icon revenue">↗</span>
+              <span className="transactions-summary-icon revenue"><FinanceIcon name="revenue" /></span>
             </div>
             <h2>{revenueCount}</h2>
             <p>Revenue transactions</p>
@@ -417,7 +418,7 @@ function Transactions() {
           <div className="transactions-summary-card">
             <div className="transactions-summary-top">
               <span>Expenses</span>
-              <span className="transactions-summary-icon expense">↘</span>
+              <span className="transactions-summary-icon expense"><FinanceIcon name="expenses" /></span>
             </div>
             <h2>{expenseCount}</h2>
             <p>Expense transactions</p>
@@ -426,7 +427,7 @@ function Transactions() {
           <div className="transactions-summary-card">
             <div className="transactions-summary-top">
               <span>Pending Review</span>
-              <span className="transactions-summary-icon pending">◷</span>
+              <span className="transactions-summary-icon pending"><FinanceIcon name="pending" /></span>
             </div>
             <h2>{pendingCount}</h2>
             <p>Awaiting review</p>
@@ -681,7 +682,7 @@ function Transactions() {
             </div>
           ) : filteredTransactions.length === 0 ? (
             <div className="transactions-empty-state">
-              <span>📋</span>
+              <FinanceIcon name="transactions" />
               <h3>No transactions found</h3>
               <p>Try changing your search or filter.</p>
             </div>

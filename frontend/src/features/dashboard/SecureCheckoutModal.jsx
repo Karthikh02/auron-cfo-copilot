@@ -1,4 +1,5 @@
 import { useState } from "react";
+import FinanceIcon from "../../components/icons/FinanceIcon";
 
 export default function SecureCheckoutModal({
   isOpen,
@@ -71,9 +72,9 @@ export default function SecureCheckoutModal({
             onClick={onClose}
             disabled={paying}
             aria-label="Close modal"
-            style={{ background: "transparent", border: "none", cursor: "pointer", fontSize: 18 }}
+            style={{ background: "transparent", border: "none", cursor: "pointer", padding: 4 }}
           >
-            ✕
+            <FinanceIcon name="close" />
           </button>
         </div>
 

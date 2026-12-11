@@ -314,7 +314,7 @@ class DemoProvisioningTests(APITestCase):
         self.assertEqual(mail.outbox[0].to, [setup.user.email])
         self.assertIn("has been approved", mail.outbox[0].body)
         self.assertIn(
-            "your 30-day auron cfo copilot demo workspace is ready",
+            "your 7-day auron cfo copilot demo workspace is ready",
             mail.outbox[0].body.lower(),
         )
         self.assertIn(

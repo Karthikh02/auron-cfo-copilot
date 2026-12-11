@@ -728,6 +728,7 @@ import { apiRequest } from "../auth/AuthService";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import MainLayout from "../../components/layout/MainLayout";
+import FinanceIcon from "../../components/icons/FinanceIcon";
 
 
 function buildInitialProfile(organization, user) {
@@ -1156,7 +1157,7 @@ function OrganizationProfile() {
             <div className="organization-profile-card-heading">
               <div className="organization-profile-card-title-group">
                 <div className="organization-profile-icon">
-                  <span>C</span>
+                  <FinanceIcon name="departments" />
                 </div>
                 <div>
                   <h2>Company Information</h2>
@@ -1198,7 +1199,7 @@ function OrganizationProfile() {
             <div className="organization-profile-card-heading">
               <div className="organization-profile-card-title-group">
                 <div className="organization-profile-icon financial">
-                  <span>₹</span>
+                  <FinanceIcon name="balances" />
                 </div>
                 <div>
                   <h2>Financial Settings</h2>
@@ -1230,7 +1231,7 @@ function OrganizationProfile() {
             <div className="organization-profile-card-heading">
               <div className="organization-profile-card-title-group">
                 <div className="organization-profile-icon owner">
-                  <span>U</span>
+                  <FinanceIcon name="profile" />
                 </div>
                 <div>
                   <h2>Owner Information</h2>

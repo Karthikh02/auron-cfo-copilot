@@ -1027,7 +1027,7 @@ function Reports({ user }) {
               </label>
             </div>
             <div className="fm-reports-export-footer">
-              <div>
+              <div className="fm-reports-selected">
                 <span>Selected report</span>
                 <strong>{selectedReport.label}</strong>
               </div>
@@ -1057,32 +1057,43 @@ function Reports({ user }) {
               </span>
             }
           >
-            <div className="fm-report-grid">
-              {reportTypes.map((report, index) => (
-                <button
-                  type="button"
-                  className={
-                    kind === report.key
-                      ? "fm-report active"
-                      : "fm-report"
-                  }
-                  key={report.key}
-                  aria-pressed={kind === report.key}
-                  onClick={() => setKind(report.key)}
-                >
-                  <span className="fm-report-index">
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
-                  <span className="fm-report-copy">
-                    <strong>{report.label}</strong>
-                    <small>{report.description}</small>
-                  </span>
-                  <span className="fm-report-selection">
-                    {kind === report.key ? "Selected" : "Choose"}
-                    <i aria-hidden="true">→</i>
-                  </span>
-                </button>
-              ))}
+            <div className="fm-reports-table-wrap">
+              <table className="fm-reports-table">
+                <thead>
+                  <tr>
+                    <th scope="col">#</th>
+                    <th scope="col">Report</th>
+                    <th scope="col">What it includes</th>
+                    <th scope="col">Selection</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {reportTypes.map((report, index) => (
+                    <tr
+                      key={report.key}
+                      className={kind === report.key ? "selected" : ""}
+                    >
+                      <td className="fm-reports-index">
+                        {String(index + 1).padStart(2, "0")}
+                      </td>
+                      <th scope="row">{report.label}</th>
+                      <td className="fm-reports-description">
+                        {report.description}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="fm-reports-select"
+                          aria-pressed={kind === report.key}
+                          onClick={() => setKind(report.key)}
+                        >
+                          {kind === report.key ? "Selected" : "Choose report"}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </Panel>
         </div>

@@ -1,6 +1,7 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import MainLayout from "../../components/layout/MainLayout";
+import FinanceIcon from "../../components/icons/FinanceIcon";
 import { apiRequest, setOrganisationId } from "../auth/AuthService";
 import DemoAccessSummary from "./DemoAccessSummary";
 
@@ -51,6 +52,7 @@ function BusinessOwnerDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [trendError, setTrendError] = useState("");
+  const [trendChartType, setTrendChartType] = useState("area");
 
   // Convert API response into a list.
   const getList = (data) => {
@@ -205,51 +207,58 @@ function BusinessOwnerDashboard() {
       title: "Financial Accounts",
       value: dashboardData.accounts.length,
       description: `${activeAccounts.length} active accounts`,
-      icon: "🏦",
+      icon: "accounts",
     },
     {
       title: "Opening Balances",
       value: dashboardData.openingBalances.length,
       description: "Balance records",
-      icon: "💰",
+      icon: "balances",
     },
     {
       title: "Departments",
       value: dashboardData.departments.length,
       description: `${activeDepartments.length} active departments`,
-      icon: "🏢",
+      icon: "departments",
     },
     {
       title: "Categories",
       value: dashboardData.categories.length,
       description: `${activeCategories.length} active categories`,
-      icon: "📂",
+      icon: "categories",
     },
     {
       title: "Revenue Categories",
       value: revenueCategories.length,
       description: "Revenue classification",
-      icon: "📈",
+      icon: "revenue",
     },
     {
       title: "Expense Categories",
       value: expenseCategories.length,
       description: "Expense classification",
-      icon: "📉",
+      icon: "expenses",
     },
   ];
 
   const workspaceMetrics = [
-    { label: "Active financial accounts", value: activeAccounts.length },
-    { label: "Opening balance records", value: dashboardData.openingBalances.length },
-    { label: "Active departments", value: activeDepartments.length },
-    { label: "Revenue categories", value: revenueCategories.length },
-    { label: "Expense categories", value: expenseCategories.length },
+    { label: "Active financial accounts", value: activeAccounts.length, path: "/financial-settings" },
+    { label: "Opening balance records", value: dashboardData.openingBalances.length, path: "/financial-settings" },
+    { label: "Active departments", value: activeDepartments.length, path: "/departments" },
+    { label: "Revenue categories", value: revenueCategories.length, path: "/categories" },
+    { label: "Expense categories", value: expenseCategories.length, path: "/categories" },
   ];
   const maxWorkspaceMetric = Math.max(
     1,
     ...workspaceMetrics.map((metric) => metric.value)
   );
+  const workspaceMetricIcons = {
+    "Active financial accounts": "accounts",
+    "Opening balance records": "balances",
+    "Active departments": "departments",
+    "Revenue categories": "revenue",
+    "Expense categories": "expenses",
+  };
   const cashMovement = dashboardData.cashMovement;
   const maxCashMovement = Math.max(
     1,
@@ -270,6 +279,36 @@ function BusinessOwnerDashboard() {
       return `${currency} ${(Number(amount) || 0).toLocaleString("en-IN")}`;
     }
   };
+  const trendPoints = cashMovement.map((item, index) => {
+    const x = cashMovement.length < 2
+      ? 400
+      : 48 + (index / (cashMovement.length - 1)) * 704;
+    const revenue = Math.max(0, Number(item.total_inflow) || 0);
+    const expenses = Math.max(0, Number(item.total_outflow) || 0);
+    return {
+      period: item.period,
+      x,
+      revenue,
+      expenses,
+      revenueY: 194 - (revenue / maxCashMovement) * 145,
+      expensesY: 194 - (expenses / maxCashMovement) * 145,
+    };
+  });
+  const trendLine = (key) =>
+    trendPoints.map((point, index) => `${index ? "L" : "M"} ${point.x} ${point[key]}`).join(" ");
+  const trendArea = (key) => {
+    if (!trendPoints.length) return "";
+    const first = trendPoints[0];
+    const last = trendPoints[trendPoints.length - 1];
+    return `M ${first.x} 204 ${trendPoints.map((point) => `L ${point.x} ${point[key]}`).join(" ")} L ${last.x} 204 Z`;
+  };
+  const trendTotals = cashMovement.reduce(
+    (totals, item) => ({
+      revenue: totals.revenue + (Number(item.total_inflow) || 0),
+      expenses: totals.expenses + (Number(item.total_outflow) || 0),
+    }),
+    { revenue: 0, expenses: 0 },
+  );
 
   return (
     <MainLayout
@@ -303,6 +342,43 @@ function BusinessOwnerDashboard() {
           >
             {loading ? "Refreshing..." : "↻ Refresh Dashboard"}
           </button>
+        </section>
+
+        {/* DASHBOARD SUMMARY */}
+        <section className="dashboard-overview">
+          <div className="dashboard-section-heading">
+            <div>
+              <span className="dashboard-eyebrow">
+                FINANCIAL SUMMARY
+              </span>
+              <h2>Dashboard Overview</h2>
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="dashboard-loading">
+              Loading dashboard information...
+            </div>
+          ) : (
+            <div className="dashboard-summary-grid">
+              {summaryCards.map((card) => (
+                <div
+                  className="dashboard-stat-card"
+                  key={card.title}
+                >
+                  <div className="dashboard-stat-top">
+                    <span>{card.title}</span>
+                    <span className="dashboard-stat-icon">
+                      <FinanceIcon name={card.icon} />
+                    </span>
+                  </div>
+
+                  <h3>{card.value}</h3>
+                  <p>{card.description}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
 
         <DemoAccessSummary user={user} />
@@ -354,43 +430,6 @@ function BusinessOwnerDashboard() {
           </div>
         </section>
 
-        {/* DASHBOARD SUMMARY */}
-        <section className="dashboard-overview">
-          <div className="dashboard-section-heading">
-            <div>
-              <span className="dashboard-eyebrow">
-                FINANCIAL SUMMARY
-              </span>
-              <h2>Dashboard Overview</h2>
-            </div>
-          </div>
-
-          {loading ? (
-            <div className="dashboard-loading">
-              Loading dashboard information...
-            </div>
-          ) : (
-            <div className="dashboard-summary-grid">
-              {summaryCards.map((card) => (
-                <div
-                  className="dashboard-stat-card"
-                  key={card.title}
-                >
-                  <div className="dashboard-stat-top">
-                    <span>{card.title}</span>
-                    <span className="dashboard-stat-icon">
-                      {card.icon}
-                    </span>
-                  </div>
-
-                  <h3>{card.value}</h3>
-                  <p>{card.description}</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
         {/* LIVE WORKSPACE CHART */}
         <section className="dashboard-chart-section">
           <div className="dashboard-section-heading">
@@ -404,24 +443,30 @@ function BusinessOwnerDashboard() {
           {loading ? (
             <p className="dashboard-loading">Loading chart data...</p>
           ) : workspaceMetrics.some((metric) => metric.value > 0) ? (
-            <div className="dashboard-chart-list" role="list">
-              {workspaceMetrics.map((metric) => (
-                <div className="dashboard-chart-row" key={metric.label} role="listitem">
-                  <div className="dashboard-chart-label">
-                    <span>{metric.label}</span>
-                    <strong>{metric.value}</strong>
+            <div className="dashboard-setup-grid">
+              {workspaceMetrics.map((metric, index) => (
+                <button
+                  className="dashboard-setup-card"
+                  key={metric.label}
+                  type="button"
+                  aria-label={`Open ${metric.label}`}
+                  onClick={() => navigate(metric.path, { state: { user } })}
+                  style={{ "--setup-delay": `${index * 65}ms` }}
+                >
+                  <div className="dashboard-setup-card-top">
+                    <span className="dashboard-setup-icon">
+                      <FinanceIcon name={workspaceMetricIcons[metric.label]} />
+                    </span>
+                    <strong>{String(metric.value).padStart(2, "0")}</strong>
                   </div>
-                  <div className="dashboard-chart-track" aria-hidden="true">
+                  <span className="dashboard-setup-label">{metric.label}</span>
+                  <div className="dashboard-setup-track" aria-hidden="true">
                     <span
-                      className="dashboard-chart-bar"
-                      style={{
-                        width: metric.value
-                          ? `${Math.max(5, (metric.value / maxWorkspaceMetric) * 100)}%`
-                          : "0%",
-                      }}
+                      className="dashboard-setup-fill"
+                      style={{ width: metric.value ? `${Math.max(6, (metric.value / maxWorkspaceMetric) * 100)}%` : "0%" }}
                     />
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           ) : (
@@ -438,6 +483,24 @@ function BusinessOwnerDashboard() {
               <h2>Revenue and expense trend</h2>
               <p>Monthly transaction totals from the last six available periods</p>
             </div>
+            <div className="dashboard-chart-toggle" role="group" aria-label="Trend chart type">
+              <button
+                type="button"
+                className={trendChartType === "area" ? "active" : ""}
+                aria-pressed={trendChartType === "area"}
+                onClick={() => setTrendChartType("area")}
+              >
+                Area
+              </button>
+              <button
+                type="button"
+                className={trendChartType === "bar" ? "active" : ""}
+                aria-pressed={trendChartType === "bar"}
+                onClick={() => setTrendChartType("bar")}
+              >
+                Bars
+              </button>
+            </div>
           </div>
 
           {loading ? (
@@ -446,61 +509,62 @@ function BusinessOwnerDashboard() {
             <p className="dashboard-empty">{trendError}</p>
           ) : cashMovement.length > 0 ? (
             <>
-              <div className="dashboard-trend-legend">
-                <span className="revenue">Revenue</span>
-                <span className="expenses">Expenses</span>
-                <small>Amounts in {currency}</small>
-              </div>
-              <div className="dashboard-trend-scroll">
-                <div
-                  className="dashboard-trend-chart"
-                  role="img"
-                  aria-label={`Monthly revenue and expenses: ${cashMovement
-                    .map(
-                      (item) =>
-                        `${item.period}, revenue ${formatCurrency( item.total_inflow )}, expenses${formatCurrency(item.total_outflow)}`
-                    )
-                    .join("; ")}`}
-                >
-                  {cashMovement.map((item) => {
-                    const inflow = Math.max(0, Number(item.total_inflow) || 0);
-                    const outflow = Math.max(0, Number(item.total_outflow) || 0);
-
-                    return (
-                      <div className="dashboard-trend-month" key={item.period}>
-                        <div className="dashboard-trend-bars">
-                          <span
-                            className="revenue"
-                            style={{
-                              height: inflow
-                                ? `${Math.max(
-                                    3,
-                                    (inflow / maxCashMovement) * 100
-                                  )}%`
-                                : "0%",
-                            }}
-                            title={`Revenue: ${formatCurrency(inflow)}`}
-                          />
-                          <span
-                            className="expenses"
-                            style={{
-                              height: outflow
-                                ? `${Math.max(
-                                    3,
-                                    (outflow / maxCashMovement) * 100
-                                  )}%`
-                                : "0%",
-                            }}
-                            title={`Expenses: ${formatCurrency(outflow)}`}
-                          />
-                        </div>
-                        <span className="dashboard-trend-period">
-                          {item.period}
-                        </span>
-                      </div>
-                    );
-                  })}
+              <div className="dashboard-trend-summary">
+                <div className="dashboard-trend-total revenue">
+                  <span><i /> Revenue</span>
+                  <strong>{formatCurrency(trendTotals.revenue)}</strong>
                 </div>
+                <div className="dashboard-trend-total expenses">
+                  <span><i /> Expenses</span>
+                  <strong>{formatCurrency(trendTotals.expenses)}</strong>
+                </div>
+                <small>Last six periods · {currency}</small>
+              </div>
+              <div className="dashboard-trend-chart-wrap">
+                <svg
+                  className="dashboard-trend-area-chart"
+                  viewBox="0 0 800 250"
+                  role="img"
+                  aria-label={`Monthly revenue and expenses: ${cashMovement.map((item) => `${item.period}, revenue ${formatCurrency(item.total_inflow)}, expenses ${formatCurrency(item.total_outflow)}`).join("; ")}`}
+                >
+                  <defs>
+                    <linearGradient id="dashboardRevenueFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#e53935" stopOpacity="0.24" />
+                      <stop offset="100%" stopColor="#e53935" stopOpacity="0.01" />
+                    </linearGradient>
+                    <linearGradient id="dashboardExpenseFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#353741" stopOpacity="0.16" />
+                      <stop offset="100%" stopColor="#353741" stopOpacity="0.01" />
+                    </linearGradient>
+                  </defs>
+                  {[50, 95, 140, 185].map((y) => (
+                    <line key={y} x1="40" x2="760" y1={y} y2={y} className="dashboard-chart-gridline" />
+                  ))}
+                  {trendChartType === "area" ? (
+                    <>
+                      <path d={trendArea("expensesY")} fill="url(#dashboardExpenseFill)" />
+                      <path d={trendArea("revenueY")} fill="url(#dashboardRevenueFill)" />
+                      <path d={trendLine("expensesY")} className="dashboard-trend-line expenses" />
+                      <path d={trendLine("revenueY")} className="dashboard-trend-line revenue" />
+                    </>
+                  ) : trendPoints.map((point) => (
+                    <g key={`bars-${point.period}`}>
+                      <rect x={point.x - 10} y={point.revenueY} width="8" height={204 - point.revenueY} rx="4" className="dashboard-trend-bar revenue" />
+                      <rect x={point.x + 2} y={point.expensesY} width="8" height={204 - point.expensesY} rx="4" className="dashboard-trend-bar expenses" />
+                    </g>
+                  ))}
+                  {trendPoints.map((point) => (
+                    <g key={point.period}>
+                      {trendChartType === "area" && (
+                        <>
+                          <circle cx={point.x} cy={point.expensesY} r="4" className="dashboard-trend-point expenses" />
+                          <circle cx={point.x} cy={point.revenueY} r="4" className="dashboard-trend-point revenue" />
+                        </>
+                      )}
+                      <text x={point.x} y="232" textAnchor="middle" className="dashboard-chart-period">{point.period}</text>
+                    </g>
+                  ))}
+                </svg>
               </div>
             </>
           ) : (
@@ -650,7 +714,7 @@ function BusinessOwnerDashboard() {
                 navigate("/organization-profile", { state: { user } })
               }
             >
-              <span className="dashboard-action-icon">🏢</span>
+              <span className="dashboard-action-icon"><FinanceIcon name="profile" /></span>
 
               <span className="dashboard-action-content">
                 <strong>Organization Profile</strong>
@@ -667,7 +731,7 @@ function BusinessOwnerDashboard() {
                 navigate("/financial-settings", { state: { user } })
               }
             >
-              <span className="dashboard-action-icon">⚙️</span>
+              <span className="dashboard-action-icon"><FinanceIcon name="settings" /></span>
 
               <span className="dashboard-action-content">
                 <strong>Financial Settings</strong>
@@ -684,7 +748,7 @@ function BusinessOwnerDashboard() {
                 navigate("/transactions", { state: { user } })
               }
             >
-              <span className="dashboard-action-icon">📊</span>
+              <span className="dashboard-action-icon"><FinanceIcon name="transactions" /></span>
 
               <span className="dashboard-action-content">
                 <strong>Transactions</strong>

@@ -915,7 +915,7 @@ function SuperAdminDashboard() {
                 : `Approve demo for ${demoApproval.company_name}`}
             </h3>
             <p style={{ color: "#475569", fontSize: "13px", lineHeight: 1.5 }}>
-              This creates an approved 30-day free workspace. The requester will
+              This creates an approved 7-day free workspace. The requester will
               receive a one-time password setup link; no password is emailed.
             </p>
             {error && (

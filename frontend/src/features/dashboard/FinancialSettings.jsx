@@ -2,6 +2,7 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import MainLayout from "../../components/layout/MainLayout";
+import FinanceIcon from "../../components/icons/FinanceIcon";
 import { apiRequest } from "../auth/AuthService";
 
 function FinancialSettings() {
@@ -617,9 +618,9 @@ function FinancialSettings() {
       {accounts.map((account) => (
         <div className="financial-account-card" key={account.id}>
           <div className="financial-account-icon">
-            {String(account.account_type || "").toLowerCase().includes("cash")
-              ? "C"
-              : "B"}
+            <FinanceIcon
+              name={String(account.account_type || "").toLowerCase().includes("cash") ? "balances" : "accounts"}
+            />
           </div>
 
           <div>

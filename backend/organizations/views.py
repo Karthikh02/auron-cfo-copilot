@@ -82,7 +82,7 @@ def _send_demo_setup_email(demo, setup):
     message = (
         f"Hello {demo.full_name},\n\n"
         f"Your demo request for {demo.company_name} has been approved, and "
-        "your 30-day Auron CFO Copilot demo workspace is ready.\n\n"
+        "your 7-day Auron CFO Copilot demo workspace is ready.\n\n"
         f"Workspace: {setup.organization.name}\n"
         f"Login email: {setup.user.email}\n\n"
         f"{account_instructions}\n\n"
@@ -213,7 +213,7 @@ def _provision_demo_workspace(demo, admin_user, organization_data):
         organization=organization,
         plan="demo",
         status="active",
-        expires_at=now + timedelta(days=30),
+        expires_at=now + timedelta(days=7),
     )
     get_or_create_quota(owner, organization)
 

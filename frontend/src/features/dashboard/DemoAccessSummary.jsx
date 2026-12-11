@@ -89,7 +89,7 @@ export default function DemoAccessSummary({ user }) {
           <h2>{expired ? "Your demo period has ended" : "Your demo access"}</h2>
           <p>
             {expired
-              ? "Choose a paid plan to continue with expanded workspace limits."
+              ? "Your demo period has ended. Choose a paid plan to continue using Auron CFO Copilot."
               : `Demo limits remain separate from paid Starter. Afterward, Starter is ₹${starterPrice} per month.`}
           </p>
         </div>

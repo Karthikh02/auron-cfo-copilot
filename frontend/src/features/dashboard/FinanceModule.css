@@ -1573,6 +1573,108 @@
   margin-top: 4px;
 }
 
+/* Reports page table layout */
+.fm-reports-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.fm-reports-table {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  color: #0f172a;
+}
+
+.fm-reports-table th,
+.fm-reports-table td {
+  padding: 14px 16px;
+  border-bottom: 1px solid #e8edf3;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.fm-reports-table thead th {
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.fm-reports-table tbody tr:last-child th,
+.fm-reports-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.fm-reports-table tbody tr.selected {
+  background: #fff5f5;
+}
+
+.fm-reports-table tbody th[scope="row"] {
+  width: 27%;
+  color: #172033;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.fm-reports-table .fm-reports-index {
+  width: 54px;
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.fm-reports-description {
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.fm-reports-select {
+  min-width: 112px;
+  padding: 8px 12px;
+  border: 1px solid #d8dee8;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.fm-reports-select[aria-pressed="true"] {
+  border-color: #ef3340;
+  background: #ef3340;
+  color: #ffffff;
+}
+
+.fm-reports-selected {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fm-reports-selected span {
+  color: #64748b;
+  font-size: 11px;
+}
+
+.fm-reports-selected strong {
+  color: #172033;
+  font-size: 14px;
+}
+
+@media (max-width: 720px) {
+  .fm-reports-table {
+    min-width: 620px;
+  }
+}
+
 
 /* Crisp Dark Text for AI CFO Assistant Chat Messages */
 .fm-chat,
